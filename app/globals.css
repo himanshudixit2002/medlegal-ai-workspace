@@ -78,3 +78,9 @@
     @apply bg-ink/40;
   }
 }
+
+@media (width < 48rem) {
+  :root:has([data-tab-bar]) {
+    --tab-bar: calc(3.75rem + env(safe-area-inset-bottom));
+  }
+}

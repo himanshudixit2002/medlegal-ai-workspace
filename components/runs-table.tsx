@@ -3,19 +3,45 @@
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import { formatConfidence, formatDateTime } from "@/lib/format";
-import type { AiRunRow, Profile } from "@/lib/types";
+import type { AiRunRow, Person } from "@/lib/types";
 import { RunStatusBadge } from "./badges";
 
-export type RunRow = Omit<AiRunRow, "raw_response" | "reviewed_by"> & {
+export type RunRow = AiRunRow & {
   case: { case_code: string } | null;
-  reviewer: Pick<Profile, "full_name" | "email"> | null;
+  reviewer: Pick<Person, "full_name" | "email"> | null;
 };
 
 export function RunsTable({ runs }: { runs: RunRow[] }) {
   const [openId, setOpenId] = useState<string | null>(null);
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-line bg-white">
+    <>
+      <ul className="space-y-3 lg:hidden">
+        {runs.map((run) => (
+          <li key={run.id} className="card space-y-2 p-4 text-sm">
+            <div className="flex items-center justify-between gap-3">
+              <Link href={`/cases/${run.case_id}`} className="link">
+                {run.case?.case_code ?? "View case"}
+              </Link>
+              <RunStatusBadge status={run.status} />
+            </div>
+            <p className="text-muted">
+              {formatDateTime(run.created_at)}, {run.model}, prompt {run.prompt_version}
+            </p>
+            <p>
+              Confidence {formatConfidence(run.confidence_score)}, {run.latency_ms.toLocaleString("en-US")} ms, {run.retry_count}{" "}
+              {run.retry_count === 1 ? "retry" : "retries"}
+            </p>
+            {run.error_message && (
+              <details>
+                <summary className="font-semibold text-petrol">Show errors</summary>
+                <pre className="mt-2 font-record text-xs wrap-break-word whitespace-pre-wrap">{run.error_message}</pre>
+              </details>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="card overflow-x-auto max-lg:hidden">
       <table className="w-full min-w-5xl text-left text-sm">
         <thead className="border-b border-line text-muted">
           <tr className="*:px-4 *:py-3 *:font-semibold">
@@ -78,6 +104,7 @@ export function RunsTable({ runs }: { runs: RunRow[] }) {
           })}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   );
 }

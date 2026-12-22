@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Log in" };
 
 export default async function LoginPage() {
   const session = await getSession();
-  if (session.signedIn && session.profile) redirect("/cases");
+  if (session.signedIn && session.profile) redirect("/home");
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6 py-12">

@@ -3,16 +3,19 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { Icon, type IconName } from "./icons";
 
-const LINKS = [
-  { href: "/cases", label: "Cases" },
-  { href: "/audit-logs", label: "AI runs" },
+const LINKS: { href: string; label: string; icon: IconName }[] = [
+  { href: "/home", label: "Home", icon: "home" },
+  { href: "/cases", label: "Cases", icon: "folder" },
+  { href: "/insights", label: "Insights", icon: "chart" },
+  { href: "/audit-logs", label: "AI runs", icon: "list" },
 ];
 
 export function NavLinks() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="flex gap-1">
+    <nav aria-label="Main" className="hidden gap-1 md:flex">
       {LINKS.map(({ href, label }) => (
         <Link
           key={href}
@@ -20,6 +23,31 @@ export function NavLinks() {
           aria-current={pathname.startsWith(href) ? "page" : undefined}
           className="rounded-md px-3 py-1.5 text-sm font-semibold text-muted hover:text-ink aria-[current=page]:bg-page aria-[current=page]:text-ink"
         >
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** Phones: the main navigation, within reach of a thumb. */
+export function TabBar() {
+  const pathname = usePathname();
+  return (
+    <nav
+      aria-label="Main"
+      data-tab-bar
+      data-no-print
+      className="fixed inset-x-0 bottom-0 z-10 grid h-(--tab-bar) grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+    >
+      {LINKS.map(({ href, label, icon }) => (
+        <Link
+          key={href}
+          href={href}
+          aria-current={pathname.startsWith(href) ? "page" : undefined}
+          className="flex flex-col items-center justify-center gap-0.5 text-xs font-semibold text-muted aria-[current=page]:text-petrol"
+        >
+          <Icon name={icon} />
           {label}
         </Link>
       ))}
