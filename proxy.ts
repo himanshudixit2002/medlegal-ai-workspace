@@ -6,5 +6,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg).*)"],
+  // Everything except static files and the files that make the app installable.
+  matcher: ["/((?!_next/static|_next/image|icons/|icon.svg|apple-icon|manifest.webmanifest|robots.txt|sw.js|offline.html).*)"],
 };
