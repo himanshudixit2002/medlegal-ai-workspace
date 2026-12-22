@@ -1,147 +1,130 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import type { CaseExtraction } from "@/lib/ai/schema";
-import { findQuote, type TextRange } from "@/lib/find-quote";
-import { formatConfidence } from "@/lib/format";
-import type { CaseRow, Role } from "@/lib/types";
-import { SummaryPanel } from "./summary-panel";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { MAX_SUMMARY_CHARS } from "@/lib/limits";
+import { request } from "@/lib/request";
+import type { CaseRow, Claim, Role } from "@/lib/types";
+import { Notice } from "./notice";
+import { ReviewWorkspace, type CheckClaim } from "./review-workspace";
+import { useSources } from "./source";
 
-/** Split view: source notes on the left, structured output on the right. */
-export function CaseReview({ kase, role }: { kase: CaseRow; role: Role }) {
-  const [highlight, setHighlight] = useState<TextRange | null>(null);
-  const output = kase.structured_output;
+const saveCheck: CheckClaim = (claim, check) =>
+  request<Claim>(`/api/claims/${claim.id}`, {
+    method: "PATCH",
+    body: check.status === "corrected"
+      ? { status: check.status, note: check.note ?? null, text: check.text, date_text: check.date_text ?? null, end_date_text: check.end_date_text ?? null }
+      : { status: check.status, note: check.note ?? null },
+  });
+
+export function CaseReview({ kase, claims, role }: { kase: CaseRow; claims: Claim[]; role: Role }) {
+  const { documents } = useSources();
+  const lockedReason =
+    role !== "reviewer"
+      ? "Only reviewers can check claims."
+      : kase.status === "approved"
+        ? "This case is approved. Reopen it below to change a claim."
+        : null;
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-2">
-      <section aria-labelledby="notes-heading" className="lg:sticky lg:top-20">
-        <h2 id="notes-heading" className="mb-2 font-bold">
-          Raw notes
-        </h2>
-        <div
-          tabIndex={0}
-          role="region"
-          aria-labelledby="notes-heading"
-          className="max-h-[60vh] overflow-y-auto rounded-lg border border-line bg-white p-5 font-record text-sm leading-relaxed wrap-break-word whitespace-pre-wrap lg:max-h-[calc(100vh-9rem)]"
-        >
-          <HighlightedNotes notes={kase.raw_notes} range={highlight} />
-        </div>
-      </section>
+    <ReviewWorkspace
+      initialClaims={claims}
+      documents={documents}
+      lockedReason={lockedReason}
+      onCheck={saveCheck}
+      renderFooter={(current) => <ApprovalPanel kase={kase} claims={current} isReviewer={role === "reviewer"} />}
+    />
+  );
+}
 
-      <div className="space-y-6">
-        {output ? (
-          <>
-            <Timeline items={output.timeline} notes={kase.raw_notes} highlight={highlight} onSelect={setHighlight} />
-            <ListSection title="Key findings" items={output.key_findings} empty="No key findings were extracted." />
-            <ListSection
-              title="Missing records"
-              items={output.missing_records}
-              empty="The notes don't refer to any missing records."
-            />
-            <SummaryPanel kase={kase} summary={output.draft_summary} role={role} />
-            <p className="text-sm text-muted">AI confidence: {formatConfidence(output.confidence_score)}</p>
-          </>
+type Action = "save" | "approve" | "reopen";
+const DONE: Record<Action, string> = { save: "Draft saved.", approve: "Summary approved.", reopen: "Case reopened." };
+
+function ApprovalPanel({ kase, claims, isReviewer }: { kase: CaseRow; claims: Claim[]; isReviewer: boolean }) {
+  const router = useRouter();
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const [busy, setBusy] = useState<Action | null>(null);
+  const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+  const approved = kase.status === "approved";
+  const remaining = claims.filter((claim) => claim.status === "unreviewed").length;
+
+  async function run(action: Action) {
+    setBusy(action);
+    setMessage(null);
+    const summary = action === "reopen" ? undefined : (textarea.current?.value ?? "");
+    const result = await request(`/api/cases/${kase.id}/review`, {
+      method: "PATCH",
+      body: { action, summary, revision: kase.revision },
+    });
+    setBusy(null);
+    setMessage(result.ok ? { tone: "success", text: DONE[action] } : { tone: "error", text: result.error });
+    if (result.ok) router.refresh();
+  }
+
+  return (
+    <section aria-labelledby="summary-heading" className="border-t border-line pt-6">
+      <h2 id="summary-heading" className="mb-2 text-lg font-bold">
+        {approved ? "Approved summary" : "Draft summary"}
+      </h2>
+      <div className="max-w-3xl space-y-3">
+        <SummaryWarning claims={claims} approved={approved} />
+        {isReviewer && !approved ? (
+          <textarea
+            // Remounts with the saved text whenever the case changes on the server.
+            key={kase.revision}
+            ref={textarea}
+            defaultValue={kase.summary ?? ""}
+            rows={12}
+            maxLength={MAX_SUMMARY_CHARS}
+            aria-labelledby="summary-heading"
+            className="field leading-relaxed"
+          />
         ) : (
-          <section>
-            <h2 className="mb-2 font-bold">Structured output</h2>
-            <div className="rounded-lg border border-dashed border-line px-5 py-10 text-sm text-muted">
-              {role === "staff"
-                ? "Nothing here yet. Run the analysis to extract a timeline, key findings, missing records, and a draft summary."
-                : "Nothing to review yet. A staff member needs to run the analysis first."}
-            </div>
-          </section>
+          <p className="rounded-lg border border-line bg-white p-5 text-sm leading-relaxed whitespace-pre-line">{kase.summary}</p>
         )}
+        {isReviewer && (
+          <div className="flex flex-wrap items-center gap-3">
+            {approved ? (
+              <button type="button" disabled={busy !== null} onClick={() => void run("reopen")} className="btn btn-secondary">
+                {busy === "reopen" ? "Reopening…" : "Reopen case"}
+              </button>
+            ) : (
+              <>
+                <button type="button" disabled={busy !== null || remaining > 0} onClick={() => void run("approve")} className="btn btn-primary">
+                  {busy === "approve" ? "Approving…" : "Approve Summary"}
+                </button>
+                <button type="button" disabled={busy !== null} onClick={() => void run("save")} className="btn btn-secondary">
+                  {busy === "save" ? "Saving…" : "Save draft"}
+                </button>
+                {remaining > 0 && (
+                  <p className="text-sm text-muted">
+                    Check {remaining === 1 ? "the last claim" : `${remaining} more claims`} to unlock approval.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {message && <Notice tone={message.tone}>{message.text}</Notice>}
       </div>
-    </div>
-  );
-}
-
-function HighlightedNotes({ notes, range }: { notes: string; range: TextRange | null }) {
-  if (!range) return notes;
-  return (
-    <>
-      {notes.slice(0, range.start)}
-      <mark
-        key={range.start}
-        ref={(node) => node?.scrollIntoView({ block: "nearest" })}
-        className="bg-marker text-ink"
-      >
-        {notes.slice(range.start, range.end)}
-      </mark>
-      {notes.slice(range.end)}
-    </>
-  );
-}
-
-function Timeline({
-  items,
-  notes,
-  highlight,
-  onSelect,
-}: {
-  items: CaseExtraction["timeline"];
-  notes: string;
-  highlight: TextRange | null;
-  onSelect: (range: TextRange | null) => void;
-}) {
-  const entries = useMemo(
-    () => items.map((item) => ({ ...item, range: findQuote(notes, item.source_note) })),
-    [items, notes],
-  );
-
-  return (
-    <section>
-      <h2 className="mb-2 font-bold">Timeline</h2>
-      {entries.length === 0 ? (
-        <p className="text-sm text-muted">No dated events were extracted.</p>
-      ) : (
-        <ol className="divide-y divide-line rounded-lg border border-line bg-white">
-          {entries.map(({ date, event, source_note, range }, index) => {
-            const active = range !== null && range.start === highlight?.start && range.end === highlight.end;
-            return (
-              <li key={index} className="grid gap-x-4 gap-y-1 px-5 py-3 text-sm sm:grid-cols-[6.5rem_1fr]">
-                <span className="font-semibold tabular-nums">{date}</span>
-                <div>
-                  <p>{event}</p>
-                  {range ? (
-                    <button
-                      type="button"
-                      aria-pressed={active}
-                      title="Show this passage in the notes"
-                      onClick={() => onSelect(active ? null : range)}
-                      className="mt-1 text-left font-record text-xs text-muted underline decoration-marker decoration-2 underline-offset-4 hover:text-ink aria-pressed:bg-marker aria-pressed:text-ink"
-                    >
-                      {source_note}
-                    </button>
-                  ) : (
-                    <p className="mt-1 text-xs text-muted">
-                      {source_note && <span className="font-record">{source_note} </span>}
-                      <span className="font-semibold text-amber-800">Not found word for word in the notes</span>
-                    </p>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      )}
     </section>
   );
 }
 
-function ListSection({ title, items, empty }: { title: string; items: string[]; empty: string }) {
+/** The summary is free text, so rejecting a claim doesn't remove it from the summary. */
+export function SummaryWarning({ claims, approved }: { claims: Claim[]; approved: boolean }) {
+  const changed = claims.filter((claim) => claim.status === "rejected" || claim.status === "corrected");
+  if (approved || changed.length === 0) return null;
   return (
-    <section>
-      <h2 className="mb-2 font-bold">{title}</h2>
-      {items.length === 0 ? (
-        <p className="text-sm text-muted">{empty}</p>
-      ) : (
-        <ul className="list-disc space-y-1.5 pl-5 text-sm marker:text-petrol">
-          {items.map((item, index) => (
-            <li key={index}>{item}</li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <Notice tone="warning">
+      <p className="font-semibold">Make sure the summary doesn&apos;t still rely on these:</p>
+      <ul className="mt-1 list-disc pl-5">
+        {changed.map((claim) => (
+          <li key={claim.id}>
+            {claim.original.text} <span className="text-muted">({claim.status})</span>
+          </li>
+        ))}
+      </ul>
+    </Notice>
   );
 }
