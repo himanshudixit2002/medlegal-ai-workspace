@@ -4,11 +4,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { request } from "@/lib/request";
 import { SAMPLE_CASES, type NewDocument } from "@/lib/samples";
-import type { Person } from "@/lib/types";
-import { DocumentPicker } from "./document-picker";
+import type { Person, Playbook } from "@/lib/types";
+import { DocumentPicker, prepareDocument } from "./document-picker";
 import { Notice } from "./notice";
 
-export function IntakeForm({ reviewers }: { reviewers: Person[] }) {
+export function IntakeForm({ reviewers, playbooks }: { reviewers: Person[]; playbooks: Playbook[] }) {
   const router = useRouter();
   const [alias, setAlias] = useState("");
   const [email, setEmail] = useState("");
@@ -29,6 +29,7 @@ export function IntakeForm({ reviewers }: { reviewers: Person[] }) {
         contact_email: email,
         assigned_reviewer: form.get("assigned_reviewer") || null,
         due_date: form.get("due_date") || null,
+        playbook_id: form.get("playbook_id") || null,
         documents,
       },
     });
@@ -51,7 +52,7 @@ export function IntakeForm({ reviewers }: { reviewers: Person[] }) {
               onClick={() => {
                 setAlias(sample.claimant_alias);
                 setEmail(sample.contact_email);
-                setDocuments(sample.documents);
+                setDocuments(sample.documents.map((document) => ({ ...prepareDocument(document.title, document.pages, "sample"), kind: document.kind })));
                 setError(null);
               }}
               className="card flex flex-col p-3 text-left text-sm hover:border-petrol"
@@ -94,6 +95,18 @@ export function IntakeForm({ reviewers }: { reviewers: Person[] }) {
         <label className="block text-sm font-semibold">
           Due date
           <input type="date" name="due_date" className="field mt-1.5 font-normal" />
+        </label>
+        <label className="block text-sm font-semibold sm:col-span-2">
+          Playbook
+          <select name="playbook_id" className="field mt-1.5 font-normal">
+            <option value="">None</option>
+            {playbooks.map((playbook) => (
+              <option key={playbook.id} value={playbook.id}>
+                {playbook.name}
+              </option>
+            ))}
+          </select>
+          <span className="mt-1 block font-normal text-muted">Tells Claude what to focus on for this kind of case.</span>
         </label>
       </div>
 

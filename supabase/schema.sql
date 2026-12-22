@@ -1,5 +1,5 @@
 -- MedLegal AI Workspace: schema, triggers, and row-level security.
--- Safe to re-run, and upgrades a version 1 database in place.
+-- Safe to re-run, and upgrades a version 1 or 2 database in place.
 -- Paste the whole file into the Supabase SQL editor.
 
 create schema if not exists private;
@@ -158,6 +158,141 @@ create table if not exists public.ai_calls (
   created_at     timestamptz not null default now()
 );
 
+-- ------------------------------------------------------ version 3 tables
+
+-- Reusable instructions that a team adds to the analysis prompt.
+create table if not exists public.playbooks (
+  id            uuid primary key default gen_random_uuid(),
+  name          text not null unique check (char_length(btrim(name)) between 1 and 80),
+  instructions  text not null check (char_length(btrim(instructions)) between 1 and 2000),
+  created_by    uuid default auth.uid() references public.profiles (id) on delete set null,
+  created_at    timestamptz not null default now()
+);
+
+insert into public.playbooks (name, instructions, created_by) values
+  ('Workers'' compensation', 'Focus on how the injury happened at work, work restrictions and capacity over time, maximum medical improvement, and conditions that existed before the injury.', null),
+  ('Personal injury', 'Focus on mechanism of injury, first complaints and when they were made, gaps in treatment, prior similar complaints, and every billed service.', null),
+  ('Independent medical exam', 'Focus on objective findings compared with reported symptoms, test validity, prior history, and each provider''s opinion on causation and restrictions.', null),
+  ('Medical malpractice', 'Focus on the sequence of clinical decisions, delays between symptoms, tests, and treatment, informed consent, and records that appear incomplete.', null)
+on conflict (name) do nothing;
+
+alter table public.cases
+  add column if not exists incident_date  date,
+  add column if not exists playbook_id    uuid references public.playbooks (id) on delete set null;
+
+--   excluded_pages  duplicate or misfiled pages that Claude should not see
+--   origin          'transcription' means Claude read the text from a scan or photo
+alter table public.documents
+  add column if not exists document_date   date,
+  add column if not exists provider        text check (char_length(provider) <= 200),
+  add column if not exists excluded_pages  int[] not null default '{}',
+  add column if not exists origin          text not null default 'upload'
+    check (origin in ('upload', 'paste', 'transcription', 'sample'));
+
+alter table public.documents drop constraint if exists documents_kind_check;
+alter table public.documents add constraint documents_kind_check check (kind in (
+  'evaluation', 'visit', 'imaging', 'procedure', 'therapy', 'incident', 'billing', 'correspondence', 'other'));
+
+alter table public.document_pages
+  add column if not exists search tsvector generated always as (to_tsvector('english', content)) stored;
+create index if not exists document_pages_search_idx on public.document_pages using gin (search);
+
+--   origin  'reviewer' marks a fact that Claude missed and a person added
+alter table public.claims
+  add column if not exists origin    text not null default 'ai' check (origin in ('ai', 'reviewer')),
+  add column if not exists added_by  uuid references public.profiles (id) on delete set null;
+alter table public.claims drop constraint if exists claims_kind_check;
+alter table public.claims add constraint claims_kind_check check (kind in (
+  'event', 'finding', 'contradiction', 'missing_record', 'diagnosis', 'medication', 'work_status', 'bill'));
+
+alter table public.comments
+  add column if not exists mentions uuid[] not null default '{}' check (cardinality(mentions) <= 10);
+
+--   source_key  set when the app suggested the task, so it isn't suggested twice
+create table if not exists public.tasks (
+  id            uuid primary key default gen_random_uuid(),
+  case_id       uuid not null references public.cases (id),
+  kind          text not null default 'task' check (kind in ('task', 'deadline')),
+  title         text not null check (char_length(btrim(title)) between 1 and 300),
+  due_date      date,
+  assignee_id   uuid references public.profiles (id) on delete set null,
+  status        text not null default 'open' check (status in ('open', 'done', 'dismissed')),
+  source_key    text check (char_length(source_key) <= 300),
+  created_by    uuid default auth.uid() references public.profiles (id) on delete set null,
+  completed_by  uuid references public.profiles (id) on delete set null,
+  completed_at  timestamptz,
+  created_at    timestamptz not null default now(),
+  unique (case_id, source_key)
+);
+
+create table if not exists public.record_requests (
+  id              uuid primary key default gen_random_uuid(),
+  case_id         uuid not null references public.cases (id),
+  record_name     text not null check (char_length(btrim(record_name)) between 1 and 300),
+  recipient       text not null default '' check (char_length(recipient) <= 300),
+  letter          text not null check (char_length(letter) between 1 and 10000),
+  status          text not null default 'draft' check (status in ('draft', 'sent', 'received', 'unavailable')),
+  sent_on         date,
+  follow_up_on    date,
+  created_by      uuid default auth.uid() references public.profiles (id) on delete set null,
+  created_at      timestamptz not null default now(),
+  unique (case_id, record_name)
+);
+
+create table if not exists public.drafts (
+  id          uuid primary key default gen_random_uuid(),
+  case_id     uuid not null references public.cases (id),
+  kind        text not null check (kind in ('demand_letter', 'examiner_letter', 'deposition_outline', 'case_memo')),
+  title       text not null check (char_length(btrim(title)) between 1 and 200),
+  body        text not null check (char_length(body) between 1 and 60000),
+  version     int not null default 1,
+  run_id      uuid references public.ai_runs (id),
+  model       text,
+  created_by  uuid references public.profiles (id) on delete set null,
+  updated_by  uuid references public.profiles (id) on delete set null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+create table if not exists public.draft_versions (
+  draft_id    uuid not null references public.drafts (id),
+  version     int not null,
+  body        text not null,
+  saved_by    uuid references public.profiles (id) on delete set null,
+  created_at  timestamptz not null,
+  primary key (draft_id, version)
+);
+
+-- Read-only report links. Only a hash of the token is stored, so the database can't leak links.
+create table if not exists public.shares (
+  id              uuid primary key default gen_random_uuid(),
+  case_id         uuid not null references public.cases (id),
+  token_hash      text not null unique,
+  expires_at      timestamptz not null,
+  revoked_at      timestamptz,
+  view_count      int not null default 0,
+  last_viewed_at  timestamptz,
+  created_by      uuid references public.profiles (id) on delete set null,
+  created_at      timestamptz not null default now()
+);
+
+create table if not exists public.notifications (
+  id          bigint generated always as identity primary key,
+  user_id     uuid not null references public.profiles (id) on delete cascade,
+  case_id     uuid references public.cases (id),
+  actor_id    uuid references public.profiles (id) on delete set null,
+  kind        text not null,
+  body        text not null default '',
+  read_at     timestamptz,
+  created_at  timestamptz not null default clock_timestamp()
+);
+
+create index if not exists tasks_case_idx on public.tasks (case_id);
+create index if not exists tasks_open_idx on public.tasks (due_date) where status = 'open';
+create index if not exists record_requests_case_idx on public.record_requests (case_id);
+create index if not exists drafts_case_idx on public.drafts (case_id, created_at desc);
+create index if not exists shares_case_idx on public.shares (case_id);
+create index if not exists notifications_user_idx on public.notifications (user_id, created_at desc);
 create index if not exists cases_created_at_idx on public.cases (created_at desc);
 create index if not exists ai_runs_created_at_idx on public.ai_runs (created_at desc);
 create index if not exists ai_runs_case_idx on public.ai_runs (case_id, created_at desc);
@@ -203,7 +338,16 @@ as $$
   values (p_case, p_actor, p_action, jsonb_strip_nulls(p_detail))
 $$;
 
--- p_documents: [{ "title": "...", "kind": "...", "pages": ["page 1 text", ...] }]
+-- People aren't notified about their own actions.
+create or replace function private.notify(p_user uuid, p_case uuid, p_actor uuid, p_kind text, p_body text default '')
+returns void language sql security definer set search_path = ''
+as $$
+  insert into public.notifications (user_id, case_id, actor_id, kind, body)
+  select p_user, p_case, p_actor, p_kind, left(p_body, 300)
+  where p_user is not null and p_user is distinct from p_actor
+$$;
+
+-- p_documents: [{ "title", "kind", "date", "provider", "origin", "pages": ["page 1 text", ...] }]
 create or replace function private.insert_documents(p_case uuid, p_documents jsonb)
 returns int language plpgsql security definer set search_path = ''
 as $$
@@ -225,9 +369,10 @@ begin
     end if;
     next_pos := next_pos + 1;
     added := added + 1;
-    insert into public.documents (case_id, title, kind, position, page_count, fingerprint, created_by)
+    insert into public.documents (case_id, title, kind, document_date, provider, origin, position, page_count, fingerprint, created_by)
     values (
-      p_case, btrim(doc ->> 'title'), coalesce(doc ->> 'kind', 'other'), next_pos,
+      p_case, btrim(doc ->> 'title'), coalesce(doc ->> 'kind', 'other'), (doc ->> 'date')::date,
+      nullif(btrim(doc ->> 'provider'), ''), coalesce(doc ->> 'origin', 'upload'), next_pos,
       jsonb_array_length(doc -> 'pages'),
       (select encode(sha256(convert_to(string_agg(p, E'\f' order by n), 'UTF8')), 'hex')
          from jsonb_array_elements_text(doc -> 'pages') with ordinality as t (p, n)),
@@ -276,7 +421,7 @@ declare
 begin
   if (select auth.uid()) is not null then
     allowed := case private.user_role()
-      when 'staff' then array['assigned_reviewer', 'due_date', 'documents_updated_at']
+      when 'staff' then array['assigned_reviewer', 'due_date', 'documents_updated_at', 'incident_date', 'playbook_id']
       when 'reviewer' then array['summary', 'status']
       else array[]::text[]
     end;
@@ -333,14 +478,17 @@ begin
   if new.status = 'approved' and old.status <> 'approved' then
     update public.ai_runs set reviewed_by = actor where id = new.current_run_id;
     perform private.log_activity(new.id, actor, 'approved');
+    perform private.notify(new.created_by, new.id, actor, 'approved');
   elsif actor is not null and old.status = 'approved' and new.status <> 'approved' then
     perform private.log_activity(new.id, actor, 'reopened');
+    perform private.notify(new.created_by, new.id, actor, 'reopened');
   end if;
   if actor is not null and new.summary is distinct from old.summary then
     perform private.log_activity(new.id, actor, 'summary_edited');
   end if;
   if actor is not null and new.assigned_reviewer is distinct from old.assigned_reviewer then
     perform private.log_activity(new.id, actor, 'assigned', jsonb_build_object('reviewer_id', new.assigned_reviewer));
+    perform private.notify(new.assigned_reviewer, new.id, actor, 'assigned');
   end if;
   return null;
 end $$;
@@ -360,14 +508,17 @@ begin
   end if;
 
   if new.status = 'corrected' then
-    if (new.text, new.date_text, new.end_date_text) is not distinct from
-       (old.original ->> 'text', old.original ->> 'date_text', old.original ->> 'end_date_text') then
+    if (new.text, new.date_text, new.end_date_text, new.data) is not distinct from
+       (old.original ->> 'text', old.original ->> 'date_text', old.original ->> 'end_date_text',
+        coalesce(old.original -> 'data', old.data)) then
       raise exception 'A correction has to change the claim.' using errcode = 'P0001';
     end if;
   else
     new.text := old.original ->> 'text';
     new.date_text := old.original ->> 'date_text';
     new.end_date_text := old.original ->> 'end_date_text';
+    -- Claims from before version 3 have no original data, and theirs could not be edited.
+    new.data := coalesce(old.original -> 'data', old.data);
   end if;
 
   new.note := nullif(btrim(new.note), '');
@@ -398,6 +549,74 @@ begin
   return null;
 end $$;
 
+create or replace function private.after_comment()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  perform private.notify(p.id, new.case_id, new.author_id, 'mentioned', new.body)
+  from public.profiles p where p.id = any (new.mentions);
+  return null;
+end $$;
+
+create or replace function private.guard_task()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  if new.status is distinct from old.status then
+    new.completed_by := case when new.status = 'open' then null else (select auth.uid()) end;
+    new.completed_at := case when new.status = 'open' then null else clock_timestamp() end;
+  end if;
+  return new;
+end $$;
+
+create or replace function private.after_task()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+declare
+  actor uuid := (select auth.uid());
+  is_new boolean := tg_op = 'INSERT';
+begin
+  if is_new then
+    perform private.log_activity(new.case_id, actor, 'task_added', jsonb_build_object('text', new.title));
+  elsif new.status is distinct from old.status then
+    perform private.log_activity(new.case_id, actor, 'task_' || new.status, jsonb_build_object('text', new.title));
+  end if;
+  if new.assignee_id is not null and (is_new or new.assignee_id is distinct from old.assignee_id) then
+    perform private.notify(new.assignee_id, new.case_id, actor, 'task_assigned', new.title);
+  end if;
+  return null;
+end $$;
+
+-- Sending a request sets its dates, so follow-ups can't be forgotten.
+create or replace function private.guard_request()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  if new.status = 'sent' and old.status is distinct from 'sent' then
+    new.sent_on := coalesce(new.sent_on, current_date);
+    new.follow_up_on := coalesce(new.follow_up_on, current_date + 14);
+  end if;
+  if new.status is distinct from old.status then
+    perform private.log_activity(new.case_id, (select auth.uid()), 'request_' || new.status,
+      jsonb_build_object('text', new.record_name));
+  end if;
+  return new;
+end $$;
+
+create or replace function private.guard_draft()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  if new.body is distinct from old.body then
+    insert into public.draft_versions (draft_id, version, body, saved_by, created_at)
+    values (old.id, old.version, old.body, coalesce(old.updated_by, old.created_by), old.updated_at);
+    new.version := old.version + 1;
+  end if;
+  new.updated_by := (select auth.uid());
+  new.updated_at := clock_timestamp();
+  return new;
+end $$;
+
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function private.handle_new_user();
@@ -422,10 +641,28 @@ drop trigger if exists claims_after_update on public.claims;
 create trigger claims_after_update after update on public.claims
   for each row execute function private.after_claim_update();
 
+drop trigger if exists comments_after_insert on public.comments;
+create trigger comments_after_insert after insert on public.comments
+  for each row when (cardinality(new.mentions) > 0) execute function private.after_comment();
+drop trigger if exists tasks_guard on public.tasks;
+create trigger tasks_guard before update on public.tasks
+  for each row execute function private.guard_task();
+drop trigger if exists tasks_after_change on public.tasks;
+create trigger tasks_after_change after insert or update on public.tasks
+  for each row execute function private.after_task();
+drop trigger if exists requests_guard on public.record_requests;
+create trigger requests_guard before update on public.record_requests
+  for each row execute function private.guard_request();
+drop trigger if exists drafts_guard on public.drafts;
+create trigger drafts_guard before update on public.drafts
+  for each row execute function private.guard_draft();
+
 -- --------------------------------------------- functions the app can call
 
+drop function if exists public.create_case(text, text, uuid, date, jsonb);
 create or replace function public.create_case(
-  p_claimant_alias text, p_contact_email text, p_assigned_reviewer uuid, p_due_date date, p_documents jsonb
+  p_claimant_alias text, p_contact_email text, p_assigned_reviewer uuid, p_due_date date, p_documents jsonb,
+  p_playbook_id uuid default null
 )
 returns uuid language plpgsql security definer set search_path = ''
 as $$
@@ -434,8 +671,8 @@ declare
 begin
   perform private.require_role('staff');
   perform private.require_reviewer_account(p_assigned_reviewer);
-  insert into public.cases (claimant_alias, contact_email, assigned_reviewer, due_date)
-  values (btrim(p_claimant_alias), btrim(p_contact_email), p_assigned_reviewer, p_due_date)
+  insert into public.cases (claimant_alias, contact_email, assigned_reviewer, due_date, playbook_id)
+  values (btrim(p_claimant_alias), btrim(p_contact_email), p_assigned_reviewer, p_due_date, p_playbook_id)
   returning id into new_id;
   perform private.insert_documents(new_id, p_documents);
   perform private.log_activity(new_id, (select auth.uid()), 'created',
@@ -461,6 +698,92 @@ begin
   update public.cases set documents_updated_at = clock_timestamp() where id = p_case_id;
   perform private.log_activity(p_case_id, (select auth.uid()), 'documents_added',
     jsonb_build_object('documents', jsonb_array_length(p_documents)));
+end $$;
+
+-- Changes a document's details. Leaving pages out changes what Claude sees, so it counts as
+-- a change to the case's documents.
+create or replace function public.update_document(
+  p_document_id uuid, p_title text, p_kind text, p_date date, p_provider text, p_excluded_pages int[]
+)
+returns void language plpgsql security definer set search_path = ''
+as $$
+declare
+  doc       public.documents;
+  excluded  int[];
+begin
+  perform private.require_role('staff');
+  select * into doc from public.documents where id = p_document_id;
+  if not found then
+    raise exception 'Document not found.' using errcode = 'P0002';
+  end if;
+  select coalesce(array_agg(distinct page order by page), '{}') into excluded
+  from unnest(p_excluded_pages) page where page between 1 and doc.page_count;
+
+  if excluded is distinct from doc.excluded_pages then
+    if (select status from public.cases where id = doc.case_id for update) = 'approved' then
+      raise exception 'This case is approved. A reviewer must reopen it before you change its documents.' using errcode = 'P0001';
+    end if;
+  end if;
+  update public.documents set
+    title = btrim(p_title), kind = p_kind, document_date = p_date,
+    provider = nullif(btrim(p_provider), ''), excluded_pages = excluded
+  where id = p_document_id;
+
+  if excluded is distinct from doc.excluded_pages then
+    if not exists (
+      select 1 from public.documents d join public.document_pages p on p.document_id = d.id
+      where d.case_id = doc.case_id and btrim(p.content) <> '' and not p.page_number = any (d.excluded_pages)
+    ) then
+      raise exception 'At least one page has to stay in the analysis.' using errcode = 'P0001';
+    end if;
+    update public.cases set documents_updated_at = clock_timestamp() where id = doc.case_id;
+    perform private.log_activity(doc.case_id, (select auth.uid()), 'pages_excluded',
+      jsonb_build_object('text', btrim(p_title), 'pages', cardinality(excluded)));
+  end if;
+end $$;
+
+-- Lets a reviewer add a fact Claude missed. The quote must be on the page.
+create or replace function public.add_claim(
+  p_case_id uuid, p_kind text, p_text text, p_date_text text, p_data jsonb,
+  p_document_id uuid, p_page int, p_quote text
+)
+returns uuid language plpgsql security definer set search_path = ''
+as $$
+declare
+  kase    public.cases;
+  new_id  uuid;
+begin
+  perform private.require_role('reviewer');
+  select * into kase from public.cases where id = p_case_id for update;
+  if kase.current_run_id is null then
+    raise exception 'Run the analysis before adding claims.' using errcode = 'P0001';
+  end if;
+  if kase.status = 'approved' then
+    raise exception 'This case is approved. Reopen it to add a claim.' using errcode = 'P0001';
+  end if;
+  if p_kind = 'contradiction' then
+    raise exception 'A contradiction needs two sources, so it can''t be added this way.' using errcode = 'P0001';
+  end if;
+  if char_length(btrim(coalesce(p_quote, ''))) < 3 or not exists (
+    select 1 from public.document_pages p join public.documents d on d.id = p.document_id
+    where d.id = p_document_id and d.case_id = p_case_id and p.page_number = p_page
+      and position(p_quote in p.content) > 0
+  ) then
+    raise exception 'Select the supporting text on a page of this case.' using errcode = 'P0001';
+  end if;
+
+  insert into public.claims (case_id, run_id, kind, position, text, date_text, data, sources, grounded, original,
+                             status, origin, added_by, reviewed_by, reviewed_at)
+  select p_case_id, kase.current_run_id, p_kind, coalesce(max(position), 0) + 1, btrim(p_text), p_date_text, p_data,
+         jsonb_build_array(jsonb_build_object('document_id', p_document_id, 'page', p_page, 'quote', p_quote, 'found', true)),
+         true,
+         jsonb_build_object('text', btrim(p_text), 'date_text', p_date_text, 'end_date_text', null, 'data', p_data),
+         'verified', 'reviewer', (select auth.uid()), (select auth.uid()), clock_timestamp()
+  from public.claims where run_id = kase.current_run_id
+  returning id into new_id;
+  perform private.log_activity(p_case_id, (select auth.uid()), 'claim_added',
+    jsonb_build_object('claim_id', new_id, 'text', left(btrim(p_text), 200)));
+  return new_id;
 end $$;
 
 -- Server only. Logs a run and applies its result in one transaction, so the case can't
@@ -504,7 +827,7 @@ begin
       select p_case_id, run_id, c ->> 'kind', n, c ->> 'text', c ->> 'date_text', c ->> 'end_date_text',
              c -> 'data', c -> 'sources', (c ->> 'grounded')::boolean,
              jsonb_build_object('text', c ->> 'text', 'date_text', c ->> 'date_text',
-                                'end_date_text', c ->> 'end_date_text')
+                                'end_date_text', c ->> 'end_date_text', 'data', c -> 'data')
       from jsonb_array_elements(p_claims) with ordinality as t (c, n);
 
       update public.cases set
@@ -513,8 +836,11 @@ begin
         summary = p_update -> 'structured_output' ->> 'draft_summary',
         specialty = p_update -> 'structured_output' ->> 'specialty',
         urgency = p_update -> 'structured_output' ->> 'urgency',
+        -- A date that staff entered wins over Claude's.
+        incident_date = coalesce(incident_date, (p_update ->> 'incident_date')::date),
         current_run_id = run_id
       where id = p_case_id;
+      perform private.notify(kase.assigned_reviewer, p_case_id, (p_run ->> 'triggered_by')::uuid, 'ready_for_review');
     else
       update public.cases set status = p_update ->> 'status' where id = p_case_id;
     end if;
@@ -533,6 +859,78 @@ begin
   update public.cases set crm_sent_at = clock_timestamp() where id = p_case_id and status = 'approved';
   perform private.log_activity(p_case_id, p_actor, 'crm_sent', jsonb_build_object('idempotency_key', p_key));
 end $$;
+
+create or replace function public.create_share(p_case_id uuid, p_token_hash text, p_days int)
+returns uuid language plpgsql security definer set search_path = ''
+as $$
+declare
+  new_id uuid;
+begin
+  if private.user_role() is null then
+    raise exception 'Sign in to share a report.' using errcode = '42501';
+  end if;
+  if (select status from public.cases where id = p_case_id) is distinct from 'approved' then
+    raise exception 'Only approved cases can be shared.' using errcode = 'P0001';
+  end if;
+  if p_days not between 1 and 30 then
+    raise exception 'A link can last from 1 to 30 days.' using errcode = 'P0001';
+  end if;
+  insert into public.shares (case_id, token_hash, expires_at, created_by)
+  values (p_case_id, p_token_hash, now() + make_interval(days => p_days), (select auth.uid()))
+  returning id into new_id;
+  perform private.log_activity(p_case_id, (select auth.uid()), 'share_created', jsonb_build_object('days', p_days));
+  return new_id;
+end $$;
+
+create or replace function public.revoke_share(p_share_id uuid)
+returns void language plpgsql security definer set search_path = ''
+as $$
+declare
+  shared_case uuid;
+begin
+  if private.user_role() is null then
+    raise exception 'Sign in to manage links.' using errcode = '42501';
+  end if;
+  update public.shares set revoked_at = now() where id = p_share_id and revoked_at is null
+  returning case_id into shared_case;
+  if shared_case is not null then
+    perform private.log_activity(shared_case, (select auth.uid()), 'share_revoked');
+  end if;
+end $$;
+
+-- Server only. Returns the case for a working link and records the visit. A link stops
+-- working if it expires, is revoked, or the case is reopened.
+create or replace function public.open_share(p_token_hash text)
+returns uuid language plpgsql security definer set search_path = ''
+as $$
+declare
+  shared_case uuid;
+begin
+  update public.shares s set view_count = view_count + 1, last_viewed_at = now()
+  from public.cases c
+  where s.token_hash = p_token_hash and s.revoked_at is null and s.expires_at > now()
+    and c.id = s.case_id and c.status = 'approved'
+  returning s.case_id into shared_case;
+  if shared_case is not null then
+    perform private.log_activity(shared_case, null, 'share_viewed');
+  end if;
+  return shared_case;
+end $$;
+
+-- Searches every page of every case. Runs as the caller, so RLS applies.
+create or replace function public.search_records(p_query text, p_limit int default 20)
+returns table (case_id uuid, case_code text, claimant_alias text, document_id uuid, title text, page int, excerpt text)
+language sql stable security invoker set search_path = ''
+as $$
+  select c.id, c.case_code, c.claimant_alias, d.id, d.title, p.page_number,
+         ts_headline('english', p.content, q, 'StartSel=[[, StopSel=]], MaxWords=22, MinWords=10, MaxFragments=1')
+  from websearch_to_tsquery('english', p_query) q
+  join public.document_pages p on p.search @@ q
+  join public.documents d on d.id = p.document_id
+  join public.cases c on c.id = d.case_id
+  order by ts_rank(p.search, q) desc, c.created_at desc
+  limit least(p_limit, 50)
+$$;
 
 -- Server only. Records a paid Claude call before it is made, so parallel requests can't get
 -- past the daily limit. Returns null when the limit is used up.
@@ -576,7 +974,12 @@ as $$
       where exists (select 1 from checked c where c.run_id = r.id)),
     'median_latency_ms', (select percentile_cont(0.5) within group (order by latency_ms) from runs where status <> 'api_error'),
     'median_hours_to_approval', (select percentile_cont(0.5) within group
-      (order by extract(epoch from approved_at - created_at) / 3600) from public.cases where approved_at is not null)
+      (order by extract(epoch from approved_at - created_at) / 3600) from public.cases where approved_at is not null),
+    'added_by_people', (select count(*) from checked where origin = 'reviewer'),
+    'usage', (select coalesce(jsonb_agg(jsonb_build_object(
+        'kind', kind, 'model', model, 'calls', calls, 'input', input, 'output', output)), '[]') from
+      (select kind, model, count(*) calls, sum(input_tokens) input, sum(output_tokens) output
+         from public.ai_calls group by kind, model) u)
   )
 $$;
 
@@ -591,7 +994,11 @@ select
   (select count(*) from public.claims k where k.run_id = c.current_run_id)::int as claims_total,
   (select count(*) from public.claims k where k.run_id = c.current_run_id and k.status <> 'unreviewed')::int
     as claims_reviewed,
-  (r.created_at is not null and c.documents_updated_at > r.created_at) as has_new_documents
+  (r.created_at is not null and c.documents_updated_at > r.created_at) as has_new_documents,
+  c.created_by, c.incident_date,
+  (select count(*) from public.tasks t where t.case_id = c.id and t.status = 'open')::int as open_tasks,
+  (select min(t.due_date) from public.tasks t
+    where t.case_id = c.id and t.status = 'open' and t.kind = 'deadline') as next_deadline
 from public.cases c
 left join public.profiles p on p.id = c.assigned_reviewer
 left join public.ai_runs r on r.id = c.current_run_id;
@@ -657,19 +1064,31 @@ from graded;
 -- Nothing is granted to anon, and no signed-in user can delete anything.
 
 revoke all on public.profiles, public.cases, public.ai_runs, public.documents, public.document_pages,
-  public.claims, public.comments, public.activity, public.questions, public.ai_calls, public.case_overview
+  public.claims, public.comments, public.activity, public.questions, public.ai_calls, public.case_overview,
+  public.playbooks, public.tasks, public.record_requests, public.drafts, public.draft_versions, public.shares, public.notifications
   from anon, authenticated;
 
 grant select on public.profiles, public.cases, public.ai_runs, public.documents, public.document_pages,
-  public.claims, public.comments, public.activity, public.questions, public.ai_calls, public.case_overview
+  public.claims, public.comments, public.activity, public.questions, public.ai_calls, public.case_overview,
+  public.playbooks, public.tasks, public.record_requests, public.drafts, public.draft_versions, public.notifications
   to authenticated;
-grant update (summary, status, assigned_reviewer, due_date) on public.cases to authenticated;
-grant update (status, text, date_text, end_date_text, note) on public.claims to authenticated;
-grant insert (case_id, body) on public.comments to authenticated;
+grant select (id, case_id, expires_at, revoked_at, view_count, last_viewed_at, created_by, created_at)
+  on public.shares to authenticated;  -- Not token_hash.
+grant update (summary, status, assigned_reviewer, due_date, incident_date, playbook_id) on public.cases to authenticated;
+grant update (status, text, date_text, end_date_text, data, note) on public.claims to authenticated;
+grant insert (case_id, body, mentions) on public.comments to authenticated;
+grant insert (name, instructions), update (name, instructions) on public.playbooks to authenticated;
+grant insert (case_id, kind, title, due_date, assignee_id, source_key),
+      update (kind, title, due_date, assignee_id, status) on public.tasks to authenticated;
+grant insert (case_id, record_name, recipient, letter),
+      update (recipient, letter, status, sent_on, follow_up_on) on public.record_requests to authenticated;
+grant update (title, body) on public.drafts to authenticated;
+grant update (read_at) on public.notifications to authenticated;
 
 -- Used only by server routes, which check the caller's role first.
 grant all on public.profiles, public.cases, public.ai_runs, public.documents, public.document_pages,
-  public.claims, public.comments, public.activity, public.questions, public.ai_calls, public.case_overview
+  public.claims, public.comments, public.activity, public.questions, public.ai_calls, public.case_overview,
+  public.playbooks, public.tasks, public.record_requests, public.drafts, public.draft_versions, public.shares, public.notifications
   to service_role;
 
 revoke all on all functions in schema private from public;
@@ -677,17 +1096,24 @@ grant usage on schema private to authenticated, service_role;
 grant execute on function private.user_role() to authenticated, service_role;
 
 revoke all on function
-  public.create_case(text, text, uuid, date, jsonb), public.add_documents(uuid, jsonb),
+  public.create_case(text, text, uuid, date, jsonb, uuid), public.add_documents(uuid, jsonb),
+  public.update_document(uuid, text, text, date, text, int[]),
+  public.add_claim(uuid, text, text, text, jsonb, uuid, int, text),
+  public.create_share(uuid, text, int), public.revoke_share(uuid), public.open_share(text),
+  public.search_records(text, int),
   public.apply_ai_run(uuid, int, jsonb, jsonb, jsonb), public.mark_crm_sent(uuid, uuid, text),
   public.reserve_ai_call(uuid, uuid, text, int), public.workspace_insights()
   from public, anon, authenticated;
 grant execute on function
-  public.create_case(text, text, uuid, date, jsonb), public.add_documents(uuid, jsonb),
-  public.workspace_insights()
+  public.create_case(text, text, uuid, date, jsonb, uuid), public.add_documents(uuid, jsonb),
+  public.update_document(uuid, text, text, date, text, int[]),
+  public.add_claim(uuid, text, text, text, jsonb, uuid, int, text),
+  public.create_share(uuid, text, int), public.revoke_share(uuid),
+  public.search_records(text, int), public.workspace_insights()
   to authenticated;
 grant execute on function
   public.apply_ai_run(uuid, int, jsonb, jsonb, jsonb), public.mark_crm_sent(uuid, uuid, text),
-  public.reserve_ai_call(uuid, uuid, text, int)
+  public.reserve_ai_call(uuid, uuid, text, int), public.open_share(text)
   to service_role;
 
 -- ---------------------------------------------------- row-level security
@@ -701,7 +1127,14 @@ alter table public.claims         enable row level security;
 alter table public.comments       enable row level security;
 alter table public.activity       enable row level security;
 alter table public.questions      enable row level security;
-alter table public.ai_calls       enable row level security;
+alter table public.ai_calls        enable row level security;
+alter table public.playbooks       enable row level security;
+alter table public.tasks           enable row level security;
+alter table public.record_requests enable row level security;
+alter table public.drafts          enable row level security;
+alter table public.draft_versions  enable row level security;
+alter table public.shares          enable row level security;
+alter table public.notifications   enable row level security;
 
 -- Everyone with a profile can read everything. Profiles, runs, documents, activity, and
 -- questions have no write policy: they change only through the functions above.
@@ -710,7 +1143,8 @@ declare
   t text;
 begin
   foreach t in array array['profiles', 'cases', 'ai_runs', 'documents', 'document_pages',
-                           'claims', 'comments', 'activity', 'questions', 'ai_calls'] loop
+                           'claims', 'comments', 'activity', 'questions', 'ai_calls', 'playbooks', 'tasks',
+                           'record_requests', 'drafts', 'draft_versions', 'shares'] loop
     execute format('drop policy if exists "members read" on public.%I', t);
     execute format('create policy "members read" on public.%I for select to authenticated
                     using ((select private.user_role()) is not null)', t);
@@ -753,3 +1187,43 @@ drop policy if exists "members comment" on public.comments;
 create policy "members comment" on public.comments
   for insert to authenticated
   with check ((select private.user_role()) is not null and author_id = (select auth.uid()));
+
+drop policy if exists "staff add playbooks" on public.playbooks;
+create policy "staff add playbooks" on public.playbooks
+  for insert to authenticated with check ((select private.user_role()) = 'staff');
+drop policy if exists "staff edit playbooks" on public.playbooks;
+create policy "staff edit playbooks" on public.playbooks
+  for update to authenticated
+  using ((select private.user_role()) = 'staff') with check ((select private.user_role()) = 'staff');
+
+drop policy if exists "members add tasks" on public.tasks;
+create policy "members add tasks" on public.tasks
+  for insert to authenticated
+  with check ((select private.user_role()) is not null and created_by = (select auth.uid()));
+drop policy if exists "members update tasks" on public.tasks;
+create policy "members update tasks" on public.tasks
+  for update to authenticated
+  using ((select private.user_role()) is not null) with check ((select private.user_role()) is not null);
+
+drop policy if exists "staff add requests" on public.record_requests;
+create policy "staff add requests" on public.record_requests
+  for insert to authenticated
+  with check ((select private.user_role()) = 'staff' and created_by = (select auth.uid()));
+drop policy if exists "staff update requests" on public.record_requests;
+create policy "staff update requests" on public.record_requests
+  for update to authenticated
+  using ((select private.user_role()) = 'staff') with check ((select private.user_role()) = 'staff');
+
+drop policy if exists "members edit drafts" on public.drafts;
+create policy "members edit drafts" on public.drafts
+  for update to authenticated
+  using ((select private.user_role()) is not null) with check ((select private.user_role()) is not null);
+
+-- Notifications are private to the person they are for.
+drop policy if exists "own notifications" on public.notifications;
+create policy "own notifications" on public.notifications
+  for select to authenticated using (user_id = (select auth.uid()));
+drop policy if exists "mark own notifications read" on public.notifications;
+create policy "mark own notifications read" on public.notifications
+  for update to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));

@@ -1,4 +1,4 @@
-export type RequestResult<T> = { ok: true; data: T } | { ok: false; error: string };
+export type RequestResult<T> = { ok: true; data: T } | { ok: false; error: string; code?: string };
 
 /** Browser fetch that turns every failure, including no connection, into a message. */
 export async function request<T>(url: string, init: { method: string; body?: unknown }): Promise<RequestResult<T>> {
@@ -11,7 +11,7 @@ export async function request<T>(url: string, init: { method: string; body?: unk
     });
     const data = await response.json().catch(() => null);
     if (response.ok) return { ok: true, data };
-    return { ok: false, error: data?.error ?? `Request failed (HTTP ${response.status}).` };
+    return { ok: false, error: data?.error ?? `Request failed (HTTP ${response.status}).`, code: data?.code };
   } catch {
     return { ok: false, error: "Could not reach the server. Check your connection and try again." };
   }

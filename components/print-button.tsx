@@ -1,8 +1,8 @@
 "use client";
 
-export function PrintButton() {
+export function PrintButton({ disabled = false }: { disabled?: boolean }) {
   return (
-    <button type="button" onClick={() => window.print()} className="btn btn-primary">
+    <button type="button" disabled={disabled} onClick={() => window.print()} className="btn btn-primary">
       Print or save as PDF
     </button>
   );

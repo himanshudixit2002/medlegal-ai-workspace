@@ -4,16 +4,23 @@ import { useRef, useState } from "react";
 import { MAX_CASE_CHARS, MAX_DOCUMENTS, MAX_UPLOAD_BYTES } from "@/lib/limits";
 import { request } from "@/lib/request";
 import type { NewDocument } from "@/lib/samples";
-import { DOCUMENT_KINDS, type DocumentKind } from "@/lib/types";
+import { describeDocument } from "@/lib/record-checks";
+import { DOCUMENT_KINDS, type DocumentKind, type DocumentOrigin } from "@/lib/types";
 import { Icon } from "./icons";
 import { Notice } from "./notice";
 
-/** Upload .txt and .pdf files or paste text. Used for new cases and for adding to one. */
+/** Fills in the type, date, and provider so that staff only have to check them. */
+export function prepareDocument(title: string, pages: string[], origin: DocumentOrigin): NewDocument {
+  return { title, pages, origin, ...describeDocument(title, pages) };
+}
+
+/** Upload files, read scans, or paste text. Used for new cases and for adding to one. */
 export function DocumentPicker({ documents, onChange }: { documents: NewDocument[]; onChange: (documents: NewDocument[]) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState<string | null>(null);
   const [pasting, setPasting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [scans, setScans] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
   const characters = documents.flatMap((document) => document.pages).reduce((total, page) => total + page.length, 0);
 
@@ -22,6 +29,7 @@ export function DocumentPicker({ documents, onChange }: { documents: NewDocument
     setError(null);
     const added: NewDocument[] = [];
     const problems: string[] = [];
+    const needClaude: File[] = [];
     for (const file of files) {
       if (file.size > MAX_UPLOAD_BYTES) {
         problems.push(`${file.name}: files must be 4 MB or smaller.`);
@@ -32,13 +40,39 @@ export function DocumentPicker({ documents, onChange }: { documents: NewDocument
       body.set("file", file);
       const result = await request<{ pages: string[] }>("/api/extract-text", { method: "POST", body });
       if (result.ok) {
-        const title = file.name.replace(/\.(txt|pdf)$/i, "").slice(0, 200) || "Untitled";
-        added.push({ title, kind: "other", pages: result.data.pages });
+        added.push(prepareDocument(titleOf(file), result.data.pages, "upload"));
+      } else if (result.code === "needs_transcription") {
+        needClaude.push(file);
       } else {
         problems.push(`${file.name}: ${result.error}`);
       }
     }
     setReading(null);
+    if (problems.length > 0) setError(problems.join("\n"));
+    if (needClaude.length > 0) setScans((current) => [...current, ...needClaude]);
+    if (added.length > 0) onChange([...documents, ...added]);
+  }
+
+  /** Costs Claude credits, so it only runs when someone asks for it. */
+  async function readScans() {
+    setError(null);
+    const added: NewDocument[] = [];
+    const failed: File[] = [];
+    const problems: string[] = [];
+    for (const file of scans) {
+      setReading(`Claude is reading ${file.name}`);
+      const body = new FormData();
+      body.set("file", file);
+      const result = await request<{ pages: string[] }>("/api/transcribe", { method: "POST", body });
+      if (result.ok) {
+        added.push(prepareDocument(titleOf(file), result.data.pages, "transcription"));
+      } else {
+        failed.push(file);
+        problems.push(`${file.name}: ${result.error}`);
+      }
+    }
+    setReading(null);
+    setScans(failed);
     if (problems.length > 0) setError(problems.join("\n"));
     if (added.length > 0) onChange([...documents, ...added]);
   }
@@ -51,7 +85,7 @@ export function DocumentPicker({ documents, onChange }: { documents: NewDocument
       {documents.length > 0 && (
         <ul className="card divide-y divide-line">
           {documents.map((document, index) => (
-            <li key={index} className="grid grid-cols-[1fr_auto] items-center gap-2 p-3 sm:grid-cols-[1fr_11rem_6rem_auto]">
+            <li key={index} className="grid grid-cols-[1fr_auto] items-center gap-2 p-3 sm:grid-cols-[1fr_9rem_9.5rem_5rem_auto]">
               <input
                 aria-label={`Title of document ${index + 1}`}
                 value={document.title}
@@ -72,7 +106,14 @@ export function DocumentPicker({ documents, onChange }: { documents: NewDocument
                   </option>
                 ))}
               </select>
-              <span className="text-sm text-muted max-sm:order-2">
+              <input
+                type="date"
+                aria-label={`Date of document ${index + 1}`}
+                value={document.date ?? ""}
+                onChange={(event) => update(index, { date: event.target.value || null })}
+                className="field max-sm:order-2"
+              />
+              <span className="text-sm text-muted max-sm:order-3">
                 {document.pages.length} {document.pages.length === 1 ? "page" : "pages"}
               </span>
               <button type="button" className="icon-btn" aria-label={`Remove ${document.title}`} onClick={() => onChange(documents.filter((_, i) => i !== index))}>
@@ -102,11 +143,11 @@ export function DocumentPicker({ documents, onChange }: { documents: NewDocument
         <button type="button" onClick={() => setPasting(!pasting)} aria-expanded={pasting} className="btn btn-secondary">
           Paste text
         </button>
-        <p className="text-sm text-muted">{reading ?? ".txt or .pdf, up to 4 MB each. You can also drop files here."}</p>
+        <p className="text-sm text-muted">{reading ?? "PDF, text, or photos of records, up to 4 MB each. You can also drop files here."}</p>
         <input
           ref={input}
           type="file"
-          accept=".txt,.pdf"
+          accept=".txt,.pdf,.png,.jpg,.jpeg,.webp"
           multiple
           hidden
           aria-label="Upload documents"
@@ -117,6 +158,24 @@ export function DocumentPicker({ documents, onChange }: { documents: NewDocument
           }}
         />
       </div>
+      {scans.length > 0 && (
+        <div className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+          <div>
+            <p className="font-semibold">
+              {scans.length === 1 ? `${scans[0]!.name} is a scan or photo` : `${scans.length} files are scans or photos`}
+            </p>
+            <p className="mt-0.5 text-muted">Claude can read them, including handwriting. This uses Claude credits. Compare the result with the original.</p>
+          </div>
+          <div className="flex gap-2">
+            <button type="button" disabled={reading !== null} onClick={() => void readScans()} className="btn btn-primary">
+              {reading ? "Reading…" : "Read with Claude"}
+            </button>
+            <button type="button" disabled={reading !== null} onClick={() => setScans([])} className="btn btn-secondary">
+              Skip
+            </button>
+          </div>
+        </div>
+      )}
       {pasting && (
         <PasteForm
           onAdd={(document) => {
@@ -136,6 +195,8 @@ export function DocumentPicker({ documents, onChange }: { documents: NewDocument
   );
 }
 
+const titleOf = (file: File) => file.name.replace(/\.[a-z]{3,4}$/i, "").slice(0, 200) || "Untitled";
+
 // Not a <form>, because this sits inside the new case form.
 function PasteForm({ onAdd }: { onAdd: (document: NewDocument) => void }) {
   const [title, setTitle] = useState("");
@@ -153,7 +214,7 @@ function PasteForm({ onAdd }: { onAdd: (document: NewDocument) => void }) {
       <button
         type="button"
         disabled={!text.trim()}
-        onClick={() => onAdd({ title: title.trim() || "Pasted notes", kind: "other", pages: [text.trim()] })}
+        onClick={() => onAdd(prepareDocument(title.trim() || "Pasted notes", [text.trim()], "paste"))}
         className="btn btn-primary"
       >
         Add document

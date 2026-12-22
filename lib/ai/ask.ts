@@ -1,6 +1,6 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
-import type { SourceDocument } from "../find-quote";
+import { withoutExcludedPages, type SourceDocument } from "../find-quote";
 import { joinPages, locateCitation, type AnswerSegment } from "./answers";
 import { CLAUDE_MODEL, createAnthropic, describeApiError } from "./client";
 import { ASK_SYSTEM_PROMPT } from "./prompts";
@@ -10,6 +10,8 @@ const TIMEOUT_MS = 100_000;
 
 /** Answers a question from the case records, with citations that point to exact pages. */
 export async function askRecords(documents: SourceDocument[], question: string, meter: TokenMeter): Promise<AnswerSegment[]> {
+  // The API rejects empty documents.
+  const readable = withoutExcludedPages(documents).filter((document) => document.pages.some((page) => page.trim()));
   const client = createAnthropic();
   let response: Anthropic.Message;
   try {
@@ -22,13 +24,13 @@ export async function askRecords(documents: SourceDocument[], question: string, 
           {
             role: "user",
             content: [
-              ...documents.map((document, index): Anthropic.DocumentBlockParam => ({
+              ...readable.map((document, index): Anthropic.DocumentBlockParam => ({
                 type: "document",
                 source: { type: "text", media_type: "text/plain", data: joinPages(document) },
                 title: document.title,
                 citations: { enabled: true },
                 // Later questions about the same records reuse the cached documents.
-                ...(index === documents.length - 1 ? { cache_control: { type: "ephemeral" } } : null),
+                ...(index === readable.length - 1 ? { cache_control: { type: "ephemeral" } } : null),
               })),
               { type: "text", text: question },
             ],
@@ -51,7 +53,7 @@ export async function askRecords(documents: SourceDocument[], question: string, 
     .map((block) => ({
       text: block.text,
       citations: (block.citations ?? []).flatMap((citation) => {
-        const document = citation.type === "char_location" ? documents[citation.document_index] : undefined;
+        const document = citation.type === "char_location" ? readable[citation.document_index] : undefined;
         return document && citation.type === "char_location"
           ? [locateCitation(document, citation.cited_text, citation.start_char_index)]
           : [];

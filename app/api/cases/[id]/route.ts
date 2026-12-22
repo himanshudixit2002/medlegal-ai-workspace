@@ -3,10 +3,15 @@ import { HttpError, idFrom, parseBody, route, throwDatabaseError } from "@/lib/a
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
-const AssignmentSchema = z.object({
-  assigned_reviewer: z.uuid().nullable(),
-  due_date: z.iso.date().nullable(),
-});
+const AssignmentSchema = z
+  .object({
+    assigned_reviewer: z.uuid().nullable(),
+    due_date: z.iso.date().nullable(),
+    incident_date: z.iso.date().nullable(),
+    playbook_id: z.uuid().nullable(),
+  })
+  .partial()
+  .refine((changes) => Object.keys(changes).length > 0, "Nothing to change");
 
 export const PATCH = route(async (request, context: RouteContext<"/api/cases/[id]">) => {
   await requireRole("staff");

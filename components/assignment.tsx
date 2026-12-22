@@ -4,11 +4,26 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatRecordDate } from "@/lib/dates";
 import { request } from "@/lib/request";
-import type { CaseRow, Person } from "@/lib/types";
+import type { CaseRow, Person, Playbook } from "@/lib/types";
 
-export function Assignment({ kase, reviewers, canEdit }: { kase: CaseRow; reviewers: Person[]; canEdit: boolean }) {
+export function Assignment({
+  kase,
+  reviewers,
+  playbooks,
+  canEdit,
+}: {
+  kase: CaseRow;
+  reviewers: Person[];
+  playbooks: Playbook[];
+  canEdit: boolean;
+}) {
   const router = useRouter();
-  const [value, setValue] = useState({ assigned_reviewer: kase.assigned_reviewer, due_date: kase.due_date });
+  const [value, setValue] = useState({
+    assigned_reviewer: kase.assigned_reviewer,
+    due_date: kase.due_date,
+    incident_date: kase.incident_date,
+    playbook_id: kase.playbook_id,
+  });
   const [status, setStatus] = useState<string | null>(null);
 
   if (!canEdit) {
@@ -22,6 +37,14 @@ export function Assignment({ kase, reviewers, canEdit }: { kase: CaseRow; review
         <div>
           <dt className="text-muted">Due</dt>
           <dd className="font-semibold">{kase.due_date ? formatRecordDate(kase.due_date) : "No due date"}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Incident</dt>
+          <dd className="font-semibold">{kase.incident_date ? formatRecordDate(kase.incident_date) : "Not set"}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Playbook</dt>
+          <dd className="font-semibold">{playbooks.find((item) => item.id === kase.playbook_id)?.name ?? "None"}</dd>
         </div>
       </dl>
     );
@@ -62,6 +85,30 @@ export function Assignment({ kase, reviewers, canEdit }: { kase: CaseRow; review
           onChange={(event) => void save({ ...value, due_date: event.target.value || null })}
           className="field mt-1 font-normal"
         />
+      </label>
+      <label className="block text-sm font-semibold">
+        Incident date
+        <input
+          type="date"
+          value={value.incident_date ?? ""}
+          onChange={(event) => void save({ ...value, incident_date: event.target.value || null })}
+          className="field mt-1 font-normal"
+        />
+      </label>
+      <label className="block text-sm font-semibold">
+        Playbook
+        <select
+          value={value.playbook_id ?? ""}
+          onChange={(event) => void save({ ...value, playbook_id: event.target.value || null })}
+          className="field mt-1 font-normal"
+        >
+          <option value="">None</option>
+          {playbooks.map((playbook) => (
+            <option key={playbook.id} value={playbook.id}>
+              {playbook.name}
+            </option>
+          ))}
+        </select>
       </label>
       <p role="status" className="min-h-5 text-sm text-muted">
         {status}

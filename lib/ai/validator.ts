@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { toDay } from "../dates";
 import { CaseExtractionSchema, CONFIDENCE_THRESHOLD, type CaseExtraction } from "./schema";
 
 export type RunStatus = "success" | "repaired" | "failed_validation" | "api_error";
@@ -126,6 +127,8 @@ export async function extractWithRepair(callModel: ModelCaller): Promise<Extract
 export interface CaseUpdate {
   status: "ai_drafted" | "needs_human_review";
   structured_output?: CaseExtraction;
+  /** Only when Claude found a full date. */
+  incident_date?: string;
 }
 
 /**
@@ -134,12 +137,14 @@ export interface CaseUpdate {
  */
 export function decideCaseUpdate(outcome: ExtractionOutcome, hasExistingOutput: boolean): CaseUpdate | null {
   const { status, data, retryCount } = outcome;
+  const output = data && {
+    structured_output: data,
+    ...(toDay(data.incident_date) !== null ? { incident_date: data.incident_date } : null),
+  };
 
-  if (data && (status === "success" || status === "repaired")) {
-    return { status: "ai_drafted", structured_output: data };
-  }
+  if (output && (status === "success" || status === "repaired")) return { status: "ai_drafted", ...output };
   // Claude was never reached, so there is nothing for a person to review.
   if (status === "api_error" && retryCount === 0) return null;
 
-  return { status: "needs_human_review", ...(data && !hasExistingOutput ? { structured_output: data } : null) };
+  return { status: "needs_human_review", ...(output && !hasExistingOutput ? output : null) };
 }

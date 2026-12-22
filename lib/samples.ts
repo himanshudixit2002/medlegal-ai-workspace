@@ -1,9 +1,12 @@
-import type { DocumentKind } from "./types";
+import type { DocumentKind, DocumentOrigin } from "./types";
 
 export interface NewDocument {
   title: string;
   kind: DocumentKind;
   pages: string[];
+  date?: string | null;
+  provider?: string | null;
+  origin?: DocumentOrigin;
 }
 
 /** Entirely fictional. Every name, facility, date, and email address is invented. */
@@ -98,6 +101,13 @@ Pain at rest has improved from 6/10 to 3/10. Pain with overhead reaching is unch
 Patient states the injection on 06/03/2025 helped for about two weeks.
 
 A separate discharge summary will be sent to the referring physician.`,
+        `CEDAR HILL MEDICAL LABORATORY (fictional)
+LABORATORY RESULTS
+Patient: "Dogwood" (alias)    Date collected: 06/18/2025
+
+Hemoglobin A1c: 6.1 percent (reference range 4.0 to 5.6)
+Fasting glucose: 112 mg/dL (reference range 70 to 99)
+Comment: results are consistent with prediabetes. Repeat testing in three months is suggested.`,
       ],
     },
     {
@@ -126,6 +136,50 @@ IMPRESSION
 
 PLAN
 Requesting authorization for right shoulder arthroscopy with rotator cuff repair. Conservative care has failed over four months. Modified duty: no overhead work and no lifting over 10 lb with the right arm. Not at maximum medical improvement. The utilization review response is due 08/05/2025.`,
+      ],
+    },
+    {
+      title: "Billing summary through 07/22/2025",
+      kind: "billing",
+      pages: [
+        `SYNTHETIC RECORD - NOT A REAL PATIENT
+
+ALDERTON CLAIMS SERVICES (fictional)
+BILLING SUMMARY
+Claimant: "Alder" (alias)
+
+DATE        PROVIDER                      CODE   SERVICE                          AMOUNT BILLED   PAID AND ADJUSTED
+03/05/2025  Northgate Urgent Care         99203  Office visit, new patient        $285.00         $171.00
+03/05/2025  Northgate Urgent Care         73030  X-ray shoulder, two or more views  $148.00       $92.50
+04/11/2025  Larkspur Imaging Center       73221  MRI upper joint without contrast  $1,850.00      $1,110.00
+04/11/2025  Larkspur Imaging Center       73221  MRI upper joint without contrast  $1,850.00      $0.00
+06/20/2025  Harbor Street Physical Therapy  97110  Therapeutic exercise, 12 visits  $2,160.00     $1,440.00
+06/03/2025  Larkspur Orthopedic Group     20610  Large joint injection            $395.00         $237.00
+07/22/2025  Larkspur Orthopedic Group     99456  Work-related evaluation          $950.00         $0.00`,
+      ],
+    },
+    {
+      title: "MRI right shoulder, fax copy",
+      kind: "imaging",
+      pages: [
+        `SYNTHETIC RECORD - NOT A REAL PATIENT
+RECEIVED BY FAX 07/18/2025
+
+LARKSPUR IMAGING CENTER (fictional)
+MRI RIGHT SHOULDER WITHOUT CONTRAST
+Patient: "Alder" (alias)    Date of exam: 04/11/2025
+
+CLINICAL INDICATION
+Right shoulder pain and weakness after a fall on 03/04/2025.
+
+FINDINGS
+Rotator cuff: high-grade partial-thickness tear of the supraspinatus tendon involving about 70 percent of the tendon thickness. No full-thickness tear or retraction. No significant fatty atrophy.
+AC joint: mild degenerative arthrosis.
+Labrum and biceps tendon: intact.
+
+IMPRESSION
+1. High-grade partial-thickness supraspinatus tear.
+2. Mild AC joint arthrosis, degenerative in appearance.`,
       ],
     },
   ],

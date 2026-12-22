@@ -8,7 +8,8 @@ import { buildQueue } from "@/lib/work-queue";
 const kase = (id: string, over: Partial<CaseOverview>): CaseOverview => ({
   id, case_code: id, claimant_alias: id, specialty: "Orthopedics", urgency: "low", status: "ai_drafted", due_date: null,
   assigned_reviewer: null, reviewer_name: null, created_at: "2026-01-01", updated_at: "2026-01-01", approved_at: null,
-  crm_sent_at: null, has_output: true, document_count: 1, claims_total: 1, claims_reviewed: 0, has_new_documents: false, ...over,
+  crm_sent_at: null, has_output: true, document_count: 1, claims_total: 1, claims_reviewed: 0, has_new_documents: false,
+  created_by: null, incident_date: null, open_tasks: 0, next_deadline: null, ...over,
 });
 
 describe("buildQueue", () => {

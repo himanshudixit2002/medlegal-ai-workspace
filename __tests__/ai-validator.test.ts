@@ -13,10 +13,15 @@ const source = { quote: "fell from an extension ladder", document: 1, page: 1 };
 const valid: CaseExtraction = {
   specialty: "Orthopedics",
   urgency: "medium",
-  timeline: [{ event: "Fell from ladder", category: "injury", date: "2025-03-04", end_date: null, ...source }],
+  incident_date: "2025-03-04",
+  timeline: [{ event: "Fell from ladder", category: "injury", date: "2025-03-04", end_date: null, provider: "", ...source }],
   key_findings: [{ finding: "Partial-thickness rotator cuff tear", stance: "supports", ...source }],
   contradictions: [{ issue: "Prior injury", first: { says: "None", ...source }, second: { says: "2021", ...source } }],
   missing_records: [{ record: "Operative report", why_it_matters: "Shows what was repaired", ...source }],
+  diagnoses: [{ diagnosis: "Rotator cuff tear", code: "", body_region: "shoulder", pre_existing: false, ...source }],
+  medications: [{ medication: "Ibuprofen", dose: "600 mg", reason: "", ...source }],
+  work_status: [{ capacity: "restricted", restrictions: "No overhead work", date: "2025-03-05", end_date: null, ...source }],
+  bills: [{ service: "Office visit", code: "99203", provider: "Clinic", date: "2025-03-05", billed: 210.5, paid: 0, ...source }],
   draft_summary: "The claimant reported a right shoulder injury.",
   confidence_score: 0.9,
 };
@@ -59,6 +64,8 @@ describe("valid output", () => {
     ["a confidence score above 1", { ...valid, confidence_score: 1.2 }],
     ["a date that doesn't exist", { ...valid, timeline: [{ ...valid.timeline[0], date: "2025-02-31" }] }],
     ["a date in the wrong format", { ...valid, timeline: [{ ...valid.timeline[0], date: "03/04/2025" }] }],
+    ["a negative bill", { ...valid, bills: [{ ...valid.bills[0], billed: -5 }] }],
+    ["an unknown body region", { ...valid, diagnoses: [{ ...valid.diagnoses[0], body_region: "elbow" }] }],
     ["an item without a source", { ...valid, key_findings: [{ finding: "Tear", stance: "supports" }] }],
   ])("rejects %s", (_name, output) => {
     expect(validateReply(reply(output)).ok).toBe(false);

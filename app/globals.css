@@ -3,6 +3,8 @@
 @theme {
   --color-page: #edf1f4;
   --color-ink: #14253a;
+  /* Text on the yellow marker, which stays yellow in dark mode. */
+  --color-ink-fixed: #14253a;
   --color-muted: #52637a;
   --color-line: #cfd8e1;
   --color-petrol: #0e5560;
