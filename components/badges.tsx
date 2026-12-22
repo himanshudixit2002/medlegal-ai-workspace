@@ -1,5 +1,6 @@
 import type { RunStatus } from "@/lib/ai/validator";
 import type { CaseStatus, ClaimStatus, Urgency } from "@/lib/types";
+import { CLAIM_STATUS_LABELS } from "./claim-content";
 import { Icon, type IconName } from "./icons";
 
 export const CASE_STATUS_LABELS: Record<CaseStatus, string> = {
@@ -30,10 +31,10 @@ const URGENCY: Record<Urgency, [label: string, className: string]> = {
 };
 
 export const CLAIM_STATUS: Record<ClaimStatus, { label: string; icon: IconName; className: string }> = {
-  unreviewed: { label: "To check", icon: "circle", className: "text-slate-500" },
-  verified: { label: "Verified", icon: "check", className: "text-emerald-700" },
-  corrected: { label: "Corrected", icon: "pencil", className: "text-amber-700" },
-  rejected: { label: "Rejected", icon: "cross", className: "text-red-700" },
+  unreviewed: { label: CLAIM_STATUS_LABELS.unreviewed, icon: "circle", className: "text-slate-500" },
+  verified: { label: CLAIM_STATUS_LABELS.verified, icon: "check", className: "text-emerald-700" },
+  corrected: { label: CLAIM_STATUS_LABELS.corrected, icon: "pencil", className: "text-amber-700" },
+  rejected: { label: CLAIM_STATUS_LABELS.rejected, icon: "cross", className: "text-red-700" },
 };
 
 function Badge({ label, className }: { label: string; className: string }) {
