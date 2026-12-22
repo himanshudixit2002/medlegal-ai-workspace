@@ -13,7 +13,7 @@ const saveCheck: CheckClaim = (claim, check) =>
   request<Claim>(`/api/claims/${claim.id}`, {
     method: "PATCH",
     body: check.status === "corrected"
-      ? { status: check.status, note: check.note ?? null, text: check.text, date_text: check.date_text ?? null, end_date_text: check.end_date_text ?? null }
+      ? { status: check.status, note: check.note ?? null, text: check.text, date_text: check.date_text ?? null, end_date_text: check.end_date_text ?? null, billed: check.billed, paid: check.paid }
       : { status: check.status, note: check.note ?? null },
   });
 
@@ -80,7 +80,7 @@ function ApprovalPanel({ kase, claims, isReviewer }: { kase: CaseRow; claims: Cl
             className="field leading-relaxed"
           />
         ) : (
-          <p className="rounded-lg border border-line bg-white p-5 text-sm leading-relaxed whitespace-pre-line">{kase.summary}</p>
+          <p className="rounded-lg border border-line bg-surface p-5 text-sm leading-relaxed whitespace-pre-line">{kase.summary}</p>
         )}
         {isReviewer && (
           <div className="flex flex-wrap items-center gap-3">

@@ -16,6 +16,8 @@ export interface ClaimCheck {
   text?: string;
   date_text?: string | null;
   end_date_text?: string | null;
+  billed?: number;
+  paid?: number;
 }
 
 export type CheckClaim = (
@@ -157,7 +159,7 @@ export function ReviewWorkspace({
         {lockedReason === null && checked === 0 && (
           <p className="mt-3 text-center text-sm text-muted">Swipe right to verify, left to reject</p>
         )}
-        <div className="sticky bottom-(--tab-bar) z-[5] -mx-4 mt-4 border-t border-line bg-white px-4 py-3 sm:-mx-6 sm:px-6">
+        <div className="sticky bottom-(--tab-bar) z-[5] -mx-4 mt-4 border-t border-line bg-surface px-4 py-3 sm:-mx-6 sm:px-6">
           {error && <ReviewError message={error} />}
           {actions}
         </div>
@@ -172,7 +174,7 @@ export function ReviewWorkspace({
             return (
               <li key={kind}>
                 <h2 className="mb-2 font-bold">{KIND_LABELS[kind].many}</h2>
-                <ol className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
+                <ol className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
                   {items.map(({ item, i }) => (
                     <li key={item.id}>
                       {i === index ? (
@@ -208,7 +210,7 @@ export function ReviewWorkspace({
             );
           })}
         </ol>
-        <div className="sticky top-20 h-[calc(100vh-7rem)] self-start overflow-hidden rounded-lg border border-line bg-white">
+        <div className="sticky top-20 h-[calc(100vh-7rem)] self-start overflow-hidden rounded-lg border border-line bg-surface">
           <DocumentPage documents={documents} target={target} onChange={setBrowsed} className="h-full" />
         </div>
       </div>
@@ -217,7 +219,7 @@ export function ReviewWorkspace({
         <p className="hidden flex-wrap gap-x-4 gap-y-1 text-sm text-muted lg:flex">
           {[["V", "verify"], ["C", "correct"], ["X", "reject"], ["U", "undo"], ["J", "next"], ["K", "previous"]].map(([key, label]) => (
             <span key={key}>
-              <kbd className="rounded border border-line bg-white px-1.5 py-0.5 text-xs font-semibold text-ink">{key}</kbd> {label}
+              <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 text-xs font-semibold text-ink">{key}</kbd> {label}
             </span>
           ))}
         </p>
@@ -263,6 +265,7 @@ function ClaimHeading({ claim }: { claim: Claim }) {
       </div>
       <p className="mt-1 font-semibold">{claim.text}</p>
       {claim.data.why && <p className="mt-1 text-sm text-muted">{claim.data.why}</p>}
+      {claim.origin === "reviewer" && <p className="mt-1 text-sm font-semibold text-petrol">Added by a reviewer</p>}
       <OriginalClaim claim={claim} />
       {claim.note && <p className="mt-1 text-sm">Note: {claim.note}</p>}
     </div>
@@ -350,7 +353,7 @@ function SwipeCard({
         </div>
       )}
       <div
-        className={`relative touch-pan-y rounded-lg border bg-white select-none ${past ? "border-petrol" : "border-line"} ${offset === 0 ? "transition-transform motion-reduce:transition-none" : ""}`}
+        className={`relative touch-pan-y rounded-lg border bg-surface select-none ${past ? "border-petrol" : "border-line"} ${offset === 0 ? "transition-transform motion-reduce:transition-none" : ""}`}
         style={{ transform: offset ? `translateX(${offset}px)` : undefined }}
         onPointerDown={(event) => {
           if (!enabled || event.pointerType === "mouse") return;
@@ -443,11 +446,13 @@ function ClaimForm({
       return note ? onSubmit({ status: "verified", note }) : setError("Say how you verified this claim.");
     }
 
-    const isEvent = claim.kind === "event";
+    const isEvent = claim.kind === "event" || claim.kind === "work_status";
+    const isBill = claim.kind === "bill";
     const change = {
       text: read("text") ?? "",
-      date_text: isEvent ? read("date_text") : claim.date_text,
+      date_text: isEvent || isBill ? read("date_text") : claim.date_text,
       end_date_text: isEvent ? read("end_date_text") : claim.end_date_text,
+      ...(isBill ? { billed: Number(read("billed")), paid: Number(read("paid")) } : null),
     };
     if (!change.text) return setError("The claim can't be empty.");
     for (const date of [change.date_text, change.end_date_text]) {
@@ -456,7 +461,9 @@ function ClaimForm({
       }
     }
     const { original } = claim;
-    if (change.text === original.text && change.date_text === original.date_text && change.end_date_text === original.end_date_text) {
+    const sameAmounts =
+      !isBill || (change.billed === (original.data?.billed ?? 0) && change.paid === (original.data?.paid ?? 0));
+    if (change.text === original.text && change.date_text === original.date_text && change.end_date_text === original.end_date_text && sameAmounts) {
       return setError("Change something first, or verify the claim as it is.");
     }
     onSubmit({ status: "corrected", note, ...change });
@@ -470,7 +477,23 @@ function ClaimForm({
             Corrected claim
             <textarea name="text" rows={3} defaultValue={claim.text} autoFocus className="field mt-1 font-normal" />
           </label>
-          {claim.kind === "event" && (
+          {claim.kind === "bill" && (
+            <div className="grid grid-cols-3 gap-3">
+              <label className="block text-sm font-semibold">
+                Date
+                <input name="date_text" defaultValue={claim.date_text ?? ""} placeholder="YYYY-MM-DD" className="field mt-1 font-normal" />
+              </label>
+              <label className="block text-sm font-semibold">
+                Billed
+                <input name="billed" type="number" min={0} step="0.01" required defaultValue={claim.data.billed ?? 0} className="field mt-1 font-normal" />
+              </label>
+              <label className="block text-sm font-semibold">
+                Paid
+                <input name="paid" type="number" min={0} step="0.01" required defaultValue={claim.data.paid ?? 0} className="field mt-1 font-normal" />
+              </label>
+            </div>
+          )}
+          {(claim.kind === "event" || claim.kind === "work_status") && (
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-sm font-semibold">
                 Date
