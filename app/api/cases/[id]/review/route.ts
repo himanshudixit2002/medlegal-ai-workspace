@@ -1,45 +1,40 @@
 import { z } from "zod";
-import { caseIdFrom, HttpError, parseBody, route } from "@/lib/api";
+import { HttpError, idFrom, parseBody, route, throwDatabaseError } from "@/lib/api";
 import { requireRole } from "@/lib/auth";
+import { MAX_SUMMARY_CHARS } from "@/lib/limits";
 import { createClient } from "@/lib/supabase/server";
-import type { CaseRow } from "@/lib/types";
 
-const ReviewSchema = z.object({
-  action: z.enum(["save", "approve"]),
-  draft_summary: z.string().trim().min(1, "The summary can't be empty").max(20_000),
-  updated_at: z.string().min(1),
-});
+const summary = z.string().trim().min(1, "The summary can't be empty").max(MAX_SUMMARY_CHARS);
+const revision = z.number().int();
+
+const ReviewSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("save"), summary, revision }),
+  z.object({ action: z.literal("approve"), summary, revision }),
+  z.object({ action: z.literal("reopen"), revision }),
+]);
 
 export const PATCH = route(async (request, context: RouteContext<"/api/cases/[id]/review">) => {
   await requireRole("reviewer");
-  const id = await caseIdFrom(context);
-  const { action, draft_summary, updated_at } = await parseBody(request, ReviewSchema);
+  const id = await idFrom(context);
+  const input = await parseBody(request, ReviewSchema);
 
+  const changes = {
+    save: () => ({ summary: "summary" in input ? input.summary : undefined }),
+    approve: () => ({ summary: "summary" in input ? input.summary : undefined, status: "approved" }),
+    reopen: () => ({ status: "ai_drafted" }),
+  }[input.action]();
+
+  // The database refuses to approve while any claim is unchecked. Matching on revision
+  // means a reviewer can only approve the version they saw.
   const supabase = await createClient();
-  const { data: kase, error: loadError } = await supabase
+  const { data, error } = await supabase
     .from("cases")
-    .select("structured_output, status")
+    .update(changes)
     .eq("id", id)
-    .maybeSingle<Pick<CaseRow, "structured_output" | "status">>();
-  if (loadError) throw loadError;
-  if (!kase) throw new HttpError(404, "Case not found.");
-  if (!kase.structured_output) throw new HttpError(409, "This case has no AI draft to review yet.");
-  if (action === "save" && kase.status === "approved") {
-    throw new HttpError(409, "This case is approved. Approve it again to change the summary.");
-  }
-
-  // Matching on updated_at means a reviewer can only approve the version they saw.
-  const { data: updated, error } = await supabase
-    .from("cases")
-    .update({
-      structured_output: { ...kase.structured_output, draft_summary },
-      status: action === "approve" ? "approved" : kase.status,
-    })
-    .eq("id", id)
-    .eq("updated_at", updated_at)
+    .eq("revision", input.revision)
     .select("id");
-  if (error) throw error;
-  if (updated.length === 0) {
+  if (error) throwDatabaseError(error);
+  if (data.length === 0) {
     throw new HttpError(409, "This case changed since you opened it. Reload the page and review it again.");
   }
   return Response.json({ ok: true });

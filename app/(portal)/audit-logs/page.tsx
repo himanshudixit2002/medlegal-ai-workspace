@@ -13,7 +13,7 @@ export default async function AuditLogsPage() {
   const { data, error } = await supabase
     .from("ai_runs")
     .select(
-      "id, case_id, prompt_version, model, status, confidence_score, latency_ms, retry_count, error_message, created_at, case:cases(case_code), reviewer:profiles!reviewed_by(full_name, email)",
+      "id, case_id, prompt_version, model, status, confidence_score, latency_ms, retry_count, error_message, created_at, case:cases!case_id(case_code), reviewer:profiles!reviewed_by(full_name, email)",
     )
     .order("created_at", { ascending: false })
     .limit(PAGE_SIZE)

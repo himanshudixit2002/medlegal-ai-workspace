@@ -32,7 +32,7 @@ export function AnalyzePanel({ caseId, hasOutput }: { caseId: string; hasOutput:
     } else if (result.data.status === "repaired") {
       setMessage({ tone: "success", text: "Draft ready. The first response failed validation and the retry fixed it." });
     } else if (result.data.status === "success") {
-      setMessage({ tone: "success", text: "Draft ready for review." });
+      setMessage({ tone: "success", text: "Draft ready. Every claim now needs a check." });
     }
     // A failed validation is shown by the page's own warning banner after the refresh.
     startRefresh(() => router.refresh());
@@ -72,7 +72,7 @@ export function AnalyzePanel({ caseId, hasOutput }: { caseId: string; hasOutput:
           <p>
             {simulate
               ? "The simulated output will fail, so the summary will be kept. The case will move to human review."
-              : "A successful run replaces the current summary, and the case will need approval again. The old version stays in the AI run log."}
+              : "A successful run replaces the current summary and claims, so the review starts over. The old versions stay in the database."}
           </p>
           <div className="mt-3 flex gap-2">
             <button type="button" onClick={() => void analyze()} className="btn btn-primary">
@@ -86,7 +86,7 @@ export function AnalyzePanel({ caseId, hasOutput }: { caseId: string; hasOutput:
       )}
       {running && !simulate && (
         <p role="status" className="text-sm text-muted sm:text-right">
-          Claude is reading the notes. This can take a minute.
+          Claude is reading the records. This can take a few minutes.
         </p>
       )}
       {message && <Notice tone={message.tone}>{message.text}</Notice>}

@@ -1,11 +1,12 @@
 import { extractText, getDocumentProxy } from "unpdf";
 import { HttpError, route } from "@/lib/api";
 import { requireRole } from "@/lib/auth";
-import { MAX_NOTES_CHARS, MAX_UPLOAD_BYTES } from "@/lib/limits";
+import { MAX_CASE_CHARS, MAX_PAGES, MAX_UPLOAD_BYTES } from "@/lib/limits";
 
-async function readPdf(bytes: Uint8Array): Promise<string> {
+/** Blank pages are kept so that page numbers match the original file. */
+async function readPdf(bytes: Uint8Array): Promise<string[]> {
   try {
-    const { text } = await extractText(await getDocumentProxy(bytes), { mergePages: true });
+    const { text } = await extractText(await getDocumentProxy(bytes), { mergePages: false });
     return text;
   } catch (error) {
     console.error("PDF extraction failed", error);
@@ -13,9 +14,10 @@ async function readPdf(bytes: Uint8Array): Promise<string> {
   }
 }
 
-function readTxt(bytes: Uint8Array): string {
+/** Form feeds mark page breaks in plain text files. */
+function readTxt(bytes: Uint8Array): string[] {
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes).split("\f");
   } catch {
     throw new HttpError(422, "This text file is not UTF-8 encoded.");
   }
@@ -34,12 +36,16 @@ export const POST = route(async (request) => {
     throw new HttpError(415, "Only .txt and .pdf files are supported.");
   }
 
-  const text = (isPdf ? await readPdf(bytes) : readTxt(bytes)).replaceAll("\0", "").trim();
-  if (!text) {
+  const pages = (isPdf ? await readPdf(bytes) : readTxt(bytes)).map((page) => page.replaceAll("\0", "").trim());
+  const characters = pages.reduce((total, page) => total + page.length, 0);
+  if (characters === 0) {
     throw new HttpError(422, isPdf ? "No text found. Scanned PDFs need OCR first." : "This file is empty.");
   }
-  if (text.length > MAX_NOTES_CHARS) {
-    throw new HttpError(422, `This file has ${text.length.toLocaleString("en-US")} characters. The limit is ${MAX_NOTES_CHARS.toLocaleString("en-US")}.`);
+  if (characters > MAX_CASE_CHARS || pages.length > MAX_PAGES) {
+    throw new HttpError(
+      422,
+      `This file is too long. The limit is ${MAX_PAGES} pages and ${MAX_CASE_CHARS.toLocaleString("en-US")} characters.`,
+    );
   }
-  return Response.json({ text });
+  return Response.json({ pages });
 });

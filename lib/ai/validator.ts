@@ -126,8 +126,6 @@ export async function extractWithRepair(callModel: ModelCaller): Promise<Extract
 export interface CaseUpdate {
   status: "ai_drafted" | "needs_human_review";
   structured_output?: CaseExtraction;
-  specialty?: string;
-  urgency?: CaseExtraction["urgency"];
 }
 
 /**
@@ -136,13 +134,12 @@ export interface CaseUpdate {
  */
 export function decideCaseUpdate(outcome: ExtractionOutcome, hasExistingOutput: boolean): CaseUpdate | null {
   const { status, data, retryCount } = outcome;
-  const output = data && { structured_output: data, specialty: data.specialty, urgency: data.urgency };
 
-  if (status === "success" || status === "repaired") {
-    return { status: "ai_drafted", ...output };
+  if (data && (status === "success" || status === "repaired")) {
+    return { status: "ai_drafted", structured_output: data };
   }
   // Claude was never reached, so there is nothing for a person to review.
   if (status === "api_error" && retryCount === 0) return null;
 
-  return { status: "needs_human_review", ...(hasExistingOutput ? null : output) };
+  return { status: "needs_human_review", ...(data && !hasExistingOutput ? { structured_output: data } : null) };
 }
