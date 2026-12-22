@@ -6,7 +6,7 @@ import { CaseBrief } from "@/components/case-brief";
 import { CrmButton } from "@/components/crm-button";
 import { EmptyOutput } from "@/components/empty-output";
 import { requireProfile } from "@/lib/auth";
-import { getCase, getClaims, getPeople, getRuns } from "@/lib/cases";
+import { getCase, getClaims, getPeople, getPlaybooks, getRuns } from "@/lib/cases";
 import { formatConfidence, formatDateTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Case" };
@@ -14,7 +14,12 @@ export const metadata: Metadata = { title: "Case" };
 export default async function CaseOverviewPage({ params }: PageProps<"/cases/[id]">) {
   const profile = await requireProfile();
   const kase = await getCase((await params).id);
-  const [claims, runs, people] = await Promise.all([getClaims(kase.current_run_id), getRuns(kase.id), getPeople()]);
+  const [claims, runs, people, playbooks] = await Promise.all([
+    getClaims(kase.current_run_id),
+    getRuns(kase.id),
+    getPeople(),
+    getPlaybooks(),
+  ]);
   const checked = claims.filter((claim) => claim.status !== "unreviewed").length;
   const approver = people.find((person) => person.id === kase.approved_by);
 
@@ -56,7 +61,7 @@ export default async function CaseOverviewPage({ params }: PageProps<"/cases/[id
               Approved{approver && ` by ${approver.full_name || approver.email}`} on {formatDateTime(kase.approved_at)}
             </p>
           )}
-          <Assignment kase={kase} reviewers={people.filter((person) => person.role === "reviewer")} canEdit={profile.role === "staff"} />
+          <Assignment kase={kase} reviewers={people.filter((person) => person.role === "reviewer")} playbooks={playbooks} canEdit={profile.role === "staff"} />
           {profile.role === "staff" && (
             <CrmButton caseId={kase.id} approved={kase.status === "approved"} sentAt={kase.crm_sent_at && formatDateTime(kase.crm_sent_at)} />
           )}

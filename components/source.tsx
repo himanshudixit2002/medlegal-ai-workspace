@@ -38,7 +38,7 @@ export function SourceExcerpt({ source, documents }: { source: ClaimSource; docu
     <blockquote className="border-l-4 border-line pl-3 font-record text-sm leading-relaxed wrap-break-word whitespace-pre-line text-muted">
       {from > 0 && "… "}
       {withoutBlankLines(text.slice(Math.min(from, range.start), range.start))}
-      <mark className="bg-marker text-ink">{text.slice(range.start, range.end)}</mark>
+      <mark className="bg-marker text-ink-fixed">{text.slice(range.start, range.end)}</mark>
       {withoutBlankLines(text.slice(range.end, Math.max(to, range.end)))}
       {to < text.length && " …"}
     </blockquote>
@@ -50,11 +50,14 @@ export function DocumentPage({
   documents,
   target,
   onChange,
+  onSelectText,
   className = "",
 }: {
   documents: CaseDocument[];
   target: SourceTarget;
   onChange: (target: SourceTarget) => void;
+  /** Called with the exact text someone selects on the page, or null when they clear it. */
+  onSelectText?: (selection: SourceTarget | null) => void;
   className?: string;
 }) {
   const document = documents.find((item) => item.id === target.document_id) ?? documents[0];
@@ -99,8 +102,22 @@ export function DocumentPage({
         tabIndex={0}
         role="region"
         aria-label={`${document.title}, page ${page}`}
+        onPointerUp={(event) => {
+          if (!onSelectText) return;
+          const panel = event.currentTarget;
+          // Waits for the browser to update the selection.
+          setTimeout(() => {
+            const selection = window.getSelection();
+            const inside = selection && !selection.isCollapsed && panel.contains(selection.anchorNode) && panel.contains(selection.focusNode);
+            const match = inside ? findQuote(text, selection.toString()) : null;
+            onSelectText(match && { document_id: document.id, page, quote: text.slice(match.start, match.end) });
+          });
+        }}
         className="min-h-0 flex-1 overflow-y-auto p-5 font-record text-sm leading-relaxed wrap-break-word whitespace-pre-wrap"
       >
+        {document.excluded_pages.includes(page) && (
+          <p className="mb-4 rounded-md bg-amber-50 px-3 py-2 font-sans text-sm font-semibold text-amber-900">This page is left out of the analysis.</p>
+        )}
         {!text && <span className="text-muted">This page has no readable text.</span>}
         {range ? (
           <>
@@ -112,7 +129,7 @@ export function DocumentPage({
                 const panel = node?.closest<HTMLElement>("[role=region]");
                 if (node && panel) panel.scrollTop = node.offsetTop - panel.offsetTop - panel.clientHeight / 3;
               }}
-              className="bg-marker text-ink"
+              className="bg-marker text-ink-fixed"
             >
               {text.slice(range.start, range.end)}
             </mark>
