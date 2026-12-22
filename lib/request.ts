@@ -7,7 +7,7 @@ export async function request<T>(url: string, init: { method: string; body?: unk
     const response = await fetch(url, {
       method: init.method,
       headers: isForm ? undefined : { "Content-Type": "application/json" },
-      body: isForm ? (init.body as FormData) : JSON.stringify(init.body ?? {}),
+      body: isForm ? (init.body as FormData) : init.method === "GET" ? undefined : JSON.stringify(init.body ?? {}),
     });
     const data = await response.json().catch(() => null);
     if (response.ok) return { ok: true, data };
