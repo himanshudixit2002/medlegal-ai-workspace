@@ -8,22 +8,40 @@ You can try the review workflow at `/demo` without an account, a database, or an
 
 ## What it does
 
-| Screen | Purpose |
-|---|---|
-| Landing page and `/demo` | A public sample case with hand-written output and no API calls |
-| Home | What each person should do next, overdue first |
-| Cases | Search, filters, list, and board |
-| Overview | Summary, contradictions side by side, findings for and against, missing records |
-| Review | Check each claim beside its source: keyboard shortcuts on desktop, swipe cards on phones |
-| Timeline | Zoomable chart that marks gaps of more than 30 days in treatment |
-| Records | Read, search, and add documents |
-| Ask | Questions answered from the case documents, with links to the cited passages |
-| Activity | Comments and a full history |
-| Report | Printable proof of every claim, its source, and who checked it |
-| Insights | How often Claude's claims hold up when people check them |
-| AI runs | Every analysis, including failures and retries |
+**Records**
+- Upload PDFs, text, scans, and photos. Claude transcribes scans and handwriting on request
+- Type, date, and provider are filled in automatically
+- Duplicate pages and pages that name someone else are flagged, and can be left out of the analysis
+- Search one case, or every record in the workspace with Cmd+K or Ctrl+K
+- Print a numbered packet of chosen documents
 
-The app can be installed on phones and computers. Case data is never stored offline.
+**Analysis**
+- Timeline with treatment gaps of more than 30 days, filtered by provider or by before and after the incident
+- Contradictions side by side, findings for and against, and missing records
+- Diagnoses on a body map, medications, work capacity, and providers
+- Billing ledger with exact totals and possible double charges
+- Playbooks that tell Claude what to focus on for each kind of case
+- Questions answered from the case documents, with links to the cited passages
+
+**Review**
+- Check each claim beside its source: keyboard shortcuts on desktop, swipe cards on phones
+- Add facts Claude missed by selecting text on a page
+- Compare the summary with Claude's version word by word
+- A checklist of what is left before the case is finished
+
+**Output**
+- Printable proof report of every claim, its source, and who checked it
+- Word and CSV exports
+- Memos, examiner letters, deposition outlines, and demand letters, written only from accepted claims with every citation checked
+- Share links that expire, can be turned off, and record each visit
+
+**Team**
+- Home page and board, tasks with suggestions, deadlines, and a calendar
+- Letters and tracking for missing records
+- Comments with mentions, notifications, and a full history
+- Insights on how often Claude is right, and what it costs
+
+It works on phones and computers, in light and dark mode, and can be installed as an app. Case data is never stored offline.
 
 ## How bad AI output is handled
 
@@ -39,9 +57,9 @@ Each run and its result are saved in one transaction, so a case can't change wit
 
 | | Staff | Reviewer |
 |---|---|---|
-| Read everything, ask questions, comment | Yes | Yes |
-| Create cases, add documents, assign, run analysis, send to CRM | Yes | No |
-| Check claims, edit and approve summaries, reopen cases | No | Yes |
+| Read everything, ask questions, comment, write drafts, manage tasks, share approved reports | Yes | Yes |
+| Create cases, manage documents, assign, run analysis, request records, edit playbooks, send to CRM | Yes | No |
+| Check and add claims, edit and approve summaries, reopen cases | No | Yes |
 | Delete anything | No | No |
 
 API routes check these rules. Row-level security, column grants, and triggers in [`supabase/schema.sql`](supabase/schema.sql) enforce the database ones.
@@ -68,12 +86,12 @@ You need Node.js 22.12 or later, a [Supabase](https://supabase.com/dashboard) pr
 
 6. Open <http://localhost:3000/login> and create one Staff and one Reviewer account.
 
-**Upgrading from version 1:** run the new `schema.sql` over your existing database. It turns each case's notes into a document and its AI output into claims, and keeps approvals.
+**Upgrading:** run the new `schema.sql` over your existing database. It upgrades versions 1 and 2 in place and keeps cases, claims, and approvals.
 
 ## Deploy to Vercel
 
 1. Push this folder to a Git repository and import it at <https://vercel.com/new>.
-2. Add the variables from `.env.example` under **Environment Variables**. `CLAUDE_MODEL` and `ASK_DAILY_LIMIT` are optional.
+2. Add the variables from `.env.example` under **Environment Variables**. The comments say which are optional.
 3. Deploy.
 4. In Supabase, under **Authentication > URL Configuration**, set **Site URL** to your Vercel URL.
 5. Create your demo accounts, then **turn off new signups** in Supabase under **Authentication > Sign In / Providers**.
@@ -100,16 +118,23 @@ Approved cases are posted to `N8N_WEBHOOK_URL`. In n8n, use a **Webhook** node w
 
 Sending the same content again reuses the same key, so the workflow can skip duplicates.
 
+Set `N8N_WEBHOOK_SECRET` to sign each request. The `X-MedLegal-Signature` header is then `sha256=` followed by the HMAC-SHA256 of the raw body, in hex. Check it in n8n before trusting a request.
+
+## What Claude costs
+
+Analysis, questions, drafts, and scans call Claude. Each has a daily limit per person, set in `.env.local`, and **Insights** shows tokens and an estimated cost. Everything else, including duplicate checks, gaps, bill totals, and task suggestions, is plain code and free.
+
 ## Demo script
 
 1. On the landing page, verify the second claim. The app shows that its quote was invented.
-2. As Staff, create the orthopedic sample case, assign a reviewer, and select **Analyze with Claude**.
-3. Open **Overview** for the contradictions and **Timeline** for the treatment gap.
-4. As Reviewer, open **Review** on a phone and swipe through the claims. Approval unlocks after the last one.
-5. Open **Report** and save it as a PDF.
-6. As Staff, select **Send to CRM (n8n)**.
-7. Turn on **Demo: Simulate Malformed AI Output** and run the analysis again. Both attempts fail, the approved summary stays, and the case is flagged. This makes no Claude API calls.
-8. Open **AI runs** to see the logged errors.
+2. As Staff, create the orthopedic sample case with the workers' compensation playbook, and assign a reviewer.
+3. Open **Records**. Leave out the duplicate fax and the page that belongs to someone else.
+4. Select **Analyze with Claude**. Then show **Timeline** for the treatment gap, **Medical** for the body map, and **Bills** for the MRI charged twice.
+5. As Reviewer, open **Review** on a phone and swipe through the claims. Approval unlocks after the last one.
+6. In **Drafts**, write a case memo and click a citation to see its source.
+7. Open **Report**, download the Word document, and create a share link.
+8. As Staff, accept a suggested task in **Follow-up** and select **Send to CRM (n8n)**.
+9. Turn on **Demo: Simulate Malformed AI Output** and run the analysis again. Both attempts fail, the approved summary stays, and the case is flagged. This makes no Claude API calls.
 
 ## Checks
 
@@ -125,4 +150,4 @@ npm test
 npm run lint
 ```
 
-The tests run `schema.sql` in an in-memory Postgres, so they check the real access rules and the version 1 upgrade without a Supabase project.
+The tests run `schema.sql` in an in-memory Postgres, so they check the real access rules and upgrades without a Supabase project. Every pull request runs all three checks and a build.
