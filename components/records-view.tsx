@@ -21,10 +21,23 @@ const SORTS = {
 };
 type Sort = keyof typeof SORTS;
 
-export function RecordsView({ kase, role }: { kase: CaseRow; role: Role }) {
+export function RecordsView({
+  kase,
+  role,
+  initial,
+}: {
+  kase: CaseRow;
+  role: Role;
+  initial: { document_id: string; page: number } | null;
+}) {
   const router = useRouter();
   const { documents } = useSources();
-  const [target, setTarget] = useState<SourceTarget>({ document_id: documents[0]?.id ?? null, page: 1, quote: "" });
+  const [target, setTarget] = useState<SourceTarget>({
+    document_id: documents[0]?.id ?? null,
+    page: 1,
+    quote: "",
+    ...(documents.some((document) => document.id === initial?.document_id) ? initial : null),
+  });
   const [sort, setSort] = useState<Sort>("added");
   const [search, setSearch] = useState("");
   const [selection, setSelection] = useState<SourceTarget | null>(null);
