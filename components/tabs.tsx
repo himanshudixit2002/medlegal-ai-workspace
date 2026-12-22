@@ -6,7 +6,9 @@ import { usePathname } from "next/navigation";
 const TABS = [
   ["", "Overview"],
   ["/review", "Review"],
+  ["/timeline", "Timeline"],
   ["/records", "Records"],
+  ["/ask", "Ask"],
 ] as const;
 
 export function CaseTabs({ caseId }: { caseId: string }) {

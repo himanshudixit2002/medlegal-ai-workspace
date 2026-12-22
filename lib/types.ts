@@ -1,3 +1,4 @@
+import type { AnswerSegment } from "./ai/answers";
 import type { CaseExtraction, EventCategory, Stance } from "./ai/schema";
 import type { RunStatus } from "./ai/validator";
 import type { ClaimSource, SourceDocument } from "./find-quote";
@@ -111,5 +112,15 @@ export interface AiRunRow {
   latency_ms: number;
   retry_count: number;
   error_message: string | null;
+  created_at: string;
+}
+
+export interface QuestionRow {
+  id: string;
+  question: string;
+  status: "pending" | "answered" | "failed";
+  answer: AnswerSegment[] | null;
+  error: string | null;
+  asked_by: string | null;
   created_at: string;
 }

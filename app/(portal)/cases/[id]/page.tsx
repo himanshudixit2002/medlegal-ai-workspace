@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Assignment } from "@/components/assignment";
 import { CaseBanners } from "@/components/case-banners";
+import { CaseBrief } from "@/components/case-brief";
 import { CrmButton } from "@/components/crm-button";
 import { EmptyOutput } from "@/components/empty-output";
 import { requireProfile } from "@/lib/auth";
@@ -23,10 +24,13 @@ export default async function CaseOverviewPage({ params }: PageProps<"/cases/[id
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="space-y-8 max-lg:order-2">
           {kase.structured_output ? (
-            <section>
-              <h2 className="mb-2 text-lg font-bold">{kase.status === "approved" ? "Approved summary" : "Draft summary"}</h2>
-              <p className="max-w-prose leading-relaxed whitespace-pre-line">{kase.summary}</p>
-            </section>
+            <>
+              <section>
+                <h2 className="mb-2 text-lg font-bold">{kase.status === "approved" ? "Approved summary" : "Draft summary"}</h2>
+                <p className="max-w-prose leading-relaxed whitespace-pre-line">{kase.summary}</p>
+              </section>
+              <CaseBrief claims={claims} />
+            </>
           ) : (
             <EmptyOutput role={profile.role} />
           )}
