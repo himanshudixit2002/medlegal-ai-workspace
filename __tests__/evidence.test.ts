@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { joinPages, locateCitation } from "@/lib/ai/answers";
 import { formatRecordDate, isRecordDate, toDay } from "@/lib/dates";
 import { findQuote, locateQuote, type SourceDocument } from "@/lib/find-quote";
+import { findGaps, type GapEvent } from "@/lib/gaps";
 
 const documents: SourceDocument[] = [
   { id: "a", title: "Clinic note", pages: ["First page text here.", "Claimant felt a “pop” in the\n low back."] },
@@ -38,6 +40,25 @@ describe("locateQuote", () => {
   });
 });
 
+describe("locateCitation", () => {
+  const text = joinPages(documents[0]!);
+
+  it("maps a position to its page", () => {
+    const quote = "Claimant felt a “pop”";
+    expect(locateCitation(documents[0]!, `\n${quote}`, text.indexOf(quote) - 1)).toEqual({ document_id: "a", page: 2, quote });
+  });
+
+  it("recovers when the index is off", () => {
+    expect(locateCitation(documents[0]!, "low back.", 3).page).toBe(2);
+  });
+
+  it("keeps only the first page's part of a citation that crosses pages", () => {
+    expect(locateCitation(documents[0]!, "text here.\n\nClaimant felt", text.indexOf("text here"))).toEqual({
+      document_id: "a", page: 1, quote: "text here.",
+    });
+  });
+});
+
 describe("dates", () => {
   it("accepts partial dates and rejects impossible ones", () => {
     expect(["2025", "2025-03", "2025-03-04", "2024-02-29"].every(isRecordDate)).toBe(true);
@@ -51,5 +72,31 @@ describe("dates", () => {
 
   it("formats at the precision given", () => {
     expect(["2025", "2025-03", "2025-03-04", null].map(formatRecordDate)).toEqual(["2025", "Mar 2025", "Mar 4, 2025", "Undated"]);
+  });
+});
+
+describe("findGaps", () => {
+  const event = (category: GapEvent["category"], date: string | null, endDate: string | null = null) => ({ category, date, endDate });
+
+  it("counts from the injury, in date order", () => {
+    expect(findGaps([event("visit", "2025-03-01"), event("injury", "2025-01-01")])).toEqual([{ from: "2025-01-01", to: "2025-03-01", days: 59 }]);
+  });
+
+  it("needs more than 30 days", () => {
+    expect(findGaps([event("visit", "2025-01-01"), event("visit", "2025-01-31")])).toEqual([]);
+    expect(findGaps([event("visit", "2025-01-01"), event("visit", "2025-02-01")])).toHaveLength(1);
+  });
+
+  it("treats a course of therapy as continuous care, even with a visit inside it", () => {
+    expect(findGaps([
+      event("therapy", "2025-01-01", "2025-04-01"), event("visit", "2025-01-10"), event("visit", "2025-04-20"),
+    ])).toEqual([]);
+  });
+
+  it("ignores evaluations, partial dates, and undated events", () => {
+    expect(findGaps([
+      event("visit", "2025-01-01"), event("evaluation", "2025-01-20"), event("visit", "2025-01"), event("visit", null), event("visit", "2025-02-15"),
+    ])).toEqual([{ from: "2025-01-01", to: "2025-02-15", days: 45 }]);
+    expect(findGaps([])).toEqual([]);
   });
 });
