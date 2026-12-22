@@ -4,6 +4,7 @@ import { buildClaims } from "@/lib/ai/claims";
 import { CLAUDE_MODEL } from "@/lib/ai/client";
 import { PROMPT_VERSION } from "@/lib/ai/prompts";
 import { simulateBadOutput } from "@/lib/ai/simulate";
+import { withAiCall } from "@/lib/ai/usage";
 import { decideCaseUpdate, extractWithRepair } from "@/lib/ai/validator";
 import { HttpError, idFrom, parseBody, route, throwDatabaseError } from "@/lib/api";
 import { requireRole } from "@/lib/auth";
@@ -33,9 +34,11 @@ export const POST = route(async (request, context: RouteContext<"/api/cases/[id]
   const admin = createAdminClient();
 
   const startedAt = performance.now();
-  const outcome = await extractWithRepair(
-    options.simulateBadOutput ? simulateBadOutput : createClaudeCaller(documents, CLAUDE_BUDGET_MS),
-  );
+  const outcome = options.simulateBadOutput
+    ? await extractWithRepair(simulateBadOutput)
+    : await withAiCall({ kind: "analysis", userId: profile.id, caseId: id }, (meter) =>
+        extractWithRepair(createClaudeCaller(documents, CLAUDE_BUDGET_MS, meter)),
+      );
   const latency_ms = Math.round(performance.now() - startedAt);
   const update = decideCaseUpdate(outcome, kase.structured_output !== null);
 

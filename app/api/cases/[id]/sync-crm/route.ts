@@ -16,7 +16,7 @@ export const POST = route(async (_request, context: RouteContext<"/api/cases/[id
   const admin = createAdminClient();
 
   const payload = buildCrmPayload(kase, kase.summary);
-  const result = await sendToCrm(webhookUrl, payload);
+  const result = await sendToCrm(webhookUrl, payload, process.env.N8N_WEBHOOK_SECRET);
   if (!result.ok) throw new HttpError(result.status, result.error);
 
   // The CRM already has the case, so a logging failure must not look like a failed send.

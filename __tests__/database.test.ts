@@ -1,6 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createDatabase, createUser, runAs, SCHEMA, SCHEMA_V1, type ApiRole, type Row } from "./helpers/database";
+import { createDatabase, createUser, runAs, SCHEMA, SCHEMA_V1, SCHEMA_V2, type ApiRole, type Row } from "./helpers/database";
 
 let db: PGlite;
 let staff: string;
@@ -77,7 +77,7 @@ describe("accounts", () => {
     await expect(asStaff("update profiles set role = 'reviewer'")).rejects.toThrow(/permission denied/);
   });
 
-  it.each(["profiles", "cases", "ai_runs", "documents", "document_pages", "claims", "comments", "activity", "questions", "case_overview"])(
+  it.each(["profiles", "cases", "ai_runs", "documents", "document_pages", "claims", "comments", "activity", "questions", "ai_calls", "case_overview"])(
     "hides %s from signed-out visitors",
     async (table) => {
       await expect(asAnon(`select * from ${table}`)).rejects.toThrow(/permission denied/);
@@ -240,12 +240,14 @@ describe("case permissions", () => {
 });
 
 describe("questions and insights", () => {
-  it("enforces the daily limit", async () => {
+  it("limits each kind of paid call per person per day", async () => {
     const id = await createCase();
-    const ask = async () =>
-      (await asServer<{ q: string | null }>("select start_question($1, $2, 'Why?', 2) as q", [id, staff])).rows[0]!.q;
-    expect([await ask(), await ask(), await ask()].map(Boolean)).toEqual([true, true, false]);
-    await expect(asStaff("select start_question($1, $2, 'Why?', 99)", [id, staff])).rejects.toThrow(/permission denied/);
+    const reserve = async (kind: string) =>
+      (await asServer<{ q: string | null }>("select reserve_ai_call($1, $2, $3, 2) as q", [staff, id, kind])).rows[0]!.q;
+    expect([await reserve("question"), await reserve("question"), await reserve("question")].map(Boolean)).toEqual([true, true, false]);
+    expect(await reserve("analysis")).toBeTruthy();
+    await expect(asStaff("select reserve_ai_call($1, $2, 'question', 99)", [staff, id])).rejects.toThrow(/permission denied/);
+    await expect(asStaff("delete from ai_calls")).rejects.toThrow(/permission denied/);
   });
 
   it("summarizes the workspace for signed-in users only", async () => {
@@ -253,6 +255,28 @@ describe("questions and insights", () => {
     expect(rows[0]!.i).toMatchObject({ claims_total: expect.any(Number), avg_confidence: expect.any(Number) });
     await expect(asAnon("select workspace_insights()")).rejects.toThrow(/permission denied/);
   });
+});
+
+describe("upgrading a version 2 database", () => {
+  it("keeps cases, claims, and approvals", async () => {
+    const old = await createDatabase(SCHEMA_V2);
+    const author = await createUser(old, "old@example.com", "staff");
+    const checker = await createUser(old, "checker@example.com", "reviewer");
+    const { rows } = await runAs<{ id: string }>(old, "authenticated", author, "select create_case('A', 'a@example.com', null, null, $1) as id", [DOCS]);
+    const id = rows[0]!.id;
+    await runAs(old, "service_role", null, "select apply_ai_run($1, 1, $2, $3, $4)", [
+      id,
+      { prompt_version: "v2.0", model: "m", status: "success", confidence_score: 0.9, latency_ms: 1, retry_count: 0, raw_response: {}, triggered_by: author },
+      { status: "ai_drafted", structured_output: { draft_summary: "Draft", specialty: "Ortho", urgency: "low", contradictions: [] } },
+      JSON.stringify([claim()]),
+    ]);
+    await runAs(old, "authenticated", checker, "update claims set status = 'verified'");
+    await runAs(old, "authenticated", checker, "update cases set status = 'approved'");
+    await old.exec(SCHEMA);
+    await old.exec(SCHEMA);
+    expect((await old.query<Row>("select status, summary from cases")).rows).toEqual([{ status: "approved", summary: "Draft" }]);
+    expect((await old.query<Row>("select status, reviewed_by from claims")).rows).toEqual([{ status: "verified", reviewed_by: checker }]);
+  }, 30_000);
 });
 
 describe("upgrading a version 1 database", () => {

@@ -6,6 +6,7 @@ export type Row = Record<string, unknown>;
 const readSql = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 export const SCHEMA = readSql("../../supabase/schema.sql");
 export const SCHEMA_V1 = readSql("./schema-v1.sql");
+export const SCHEMA_V2 = readSql("./schema-v2.sql");
 
 /** An in-memory Postgres with the parts of Supabase that the schema relies on. */
 export async function createDatabase(...schemas: string[]): Promise<PGlite> {

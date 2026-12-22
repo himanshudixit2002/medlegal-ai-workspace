@@ -146,6 +146,18 @@ create table if not exists public.questions (
   created_at  timestamptz not null default now()
 );
 
+-- Every paid Claude call, for daily limits and cost tracking.
+create table if not exists public.ai_calls (
+  id             uuid primary key default gen_random_uuid(),
+  user_id        uuid references public.profiles (id) on delete set null,
+  case_id        uuid references public.cases (id),
+  kind           text not null check (kind in ('analysis', 'question', 'draft', 'transcription')),
+  model          text,
+  input_tokens   int not null default 0,
+  output_tokens  int not null default 0,
+  created_at     timestamptz not null default now()
+);
+
 create index if not exists cases_created_at_idx on public.cases (created_at desc);
 create index if not exists ai_runs_created_at_idx on public.ai_runs (created_at desc);
 create index if not exists ai_runs_case_idx on public.ai_runs (case_id, created_at desc);
@@ -153,7 +165,8 @@ create index if not exists claims_case_idx on public.claims (case_id);
 create index if not exists comments_case_idx on public.comments (case_id, created_at);
 create index if not exists activity_case_idx on public.activity (case_id, created_at desc);
 create index if not exists questions_case_idx on public.questions (case_id, created_at desc);
-create index if not exists questions_daily_idx on public.questions (asked_by, created_at desc);
+drop index if exists public.questions_daily_idx;
+create index if not exists ai_calls_daily_idx on public.ai_calls (user_id, kind, created_at desc);
 
 -- ------------------------------------------------------- private helpers
 
@@ -336,7 +349,16 @@ end $$;
 create or replace function private.guard_claim()
 returns trigger language plpgsql security definer set search_path = ''
 as $$
+declare
+  case_status text;
 begin
+  -- Takes a lock that conflicts with approval. Without it, a claim could be un-checked in
+  -- the moment between the approval's check and its commit.
+  select status into case_status from public.cases where id = new.case_id for share;
+  if case_status = 'approved' then
+    raise exception 'This case is approved. Reopen it to change a claim.' using errcode = 'P0001';
+  end if;
+
   if new.status = 'corrected' then
     if (new.text, new.date_text, new.end_date_text) is not distinct from
        (old.original ->> 'text', old.original ->> 'date_text', old.original ->> 'end_date_text') then
@@ -512,22 +534,24 @@ begin
   perform private.log_activity(p_case_id, p_actor, 'crm_sent', jsonb_build_object('idempotency_key', p_key));
 end $$;
 
--- Server only. Reserves a question against the daily limit; returns null when it's used up.
-create or replace function public.start_question(p_case_id uuid, p_user uuid, p_question text, p_daily_limit int)
+-- Server only. Records a paid Claude call before it is made, so parallel requests can't get
+-- past the daily limit. Returns null when the limit is used up.
+create or replace function public.reserve_ai_call(p_user uuid, p_case_id uuid, p_kind text, p_daily_limit int)
 returns uuid language plpgsql security definer set search_path = ''
 as $$
 declare
   new_id uuid;
 begin
-  perform pg_advisory_xact_lock(hashtext('question:' || p_user::text));
-  if (select count(*) from public.questions
-        where asked_by = p_user and created_at > now() - interval '24 hours') >= p_daily_limit then
+  perform pg_advisory_xact_lock(hashtext('ai_call:' || p_user::text));
+  if (select count(*) from public.ai_calls
+        where user_id = p_user and kind = p_kind and created_at > now() - interval '24 hours') >= p_daily_limit then
     return null;
   end if;
-  insert into public.questions (case_id, asked_by, question)
-  values (p_case_id, p_user, p_question) returning id into new_id;
+  insert into public.ai_calls (user_id, case_id, kind) values (p_user, p_case_id, p_kind) returning id into new_id;
   return new_id;
 end $$;
+
+drop function if exists public.start_question(uuid, uuid, text, int);
 
 -- Runs as the caller, so RLS applies. Simulated runs and their claims are left out.
 create or replace function public.workspace_insights()
@@ -633,11 +657,11 @@ from graded;
 -- Nothing is granted to anon, and no signed-in user can delete anything.
 
 revoke all on public.profiles, public.cases, public.ai_runs, public.documents, public.document_pages,
-  public.claims, public.comments, public.activity, public.questions, public.case_overview
+  public.claims, public.comments, public.activity, public.questions, public.ai_calls, public.case_overview
   from anon, authenticated;
 
 grant select on public.profiles, public.cases, public.ai_runs, public.documents, public.document_pages,
-  public.claims, public.comments, public.activity, public.questions, public.case_overview
+  public.claims, public.comments, public.activity, public.questions, public.ai_calls, public.case_overview
   to authenticated;
 grant update (summary, status, assigned_reviewer, due_date) on public.cases to authenticated;
 grant update (status, text, date_text, end_date_text, note) on public.claims to authenticated;
@@ -645,7 +669,7 @@ grant insert (case_id, body) on public.comments to authenticated;
 
 -- Used only by server routes, which check the caller's role first.
 grant all on public.profiles, public.cases, public.ai_runs, public.documents, public.document_pages,
-  public.claims, public.comments, public.activity, public.questions, public.case_overview
+  public.claims, public.comments, public.activity, public.questions, public.ai_calls, public.case_overview
   to service_role;
 
 revoke all on all functions in schema private from public;
@@ -655,7 +679,7 @@ grant execute on function private.user_role() to authenticated, service_role;
 revoke all on function
   public.create_case(text, text, uuid, date, jsonb), public.add_documents(uuid, jsonb),
   public.apply_ai_run(uuid, int, jsonb, jsonb, jsonb), public.mark_crm_sent(uuid, uuid, text),
-  public.start_question(uuid, uuid, text, int), public.workspace_insights()
+  public.reserve_ai_call(uuid, uuid, text, int), public.workspace_insights()
   from public, anon, authenticated;
 grant execute on function
   public.create_case(text, text, uuid, date, jsonb), public.add_documents(uuid, jsonb),
@@ -663,7 +687,7 @@ grant execute on function
   to authenticated;
 grant execute on function
   public.apply_ai_run(uuid, int, jsonb, jsonb, jsonb), public.mark_crm_sent(uuid, uuid, text),
-  public.start_question(uuid, uuid, text, int)
+  public.reserve_ai_call(uuid, uuid, text, int)
   to service_role;
 
 -- ---------------------------------------------------- row-level security
@@ -677,6 +701,7 @@ alter table public.claims         enable row level security;
 alter table public.comments       enable row level security;
 alter table public.activity       enable row level security;
 alter table public.questions      enable row level security;
+alter table public.ai_calls       enable row level security;
 
 -- Everyone with a profile can read everything. Profiles, runs, documents, activity, and
 -- questions have no write policy: they change only through the functions above.
@@ -685,7 +710,7 @@ declare
   t text;
 begin
   foreach t in array array['profiles', 'cases', 'ai_runs', 'documents', 'document_pages',
-                           'claims', 'comments', 'activity', 'questions'] loop
+                           'claims', 'comments', 'activity', 'questions', 'ai_calls'] loop
     execute format('drop policy if exists "members read" on public.%I', t);
     execute format('create policy "members read" on public.%I for select to authenticated
                     using ((select private.user_role()) is not null)', t);
