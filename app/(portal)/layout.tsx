@@ -1,11 +1,16 @@
 import Link from "next/link";
 import { SafetyBadge } from "@/components/badges";
 import { InstallButton } from "@/components/install";
-import { NavLinks, SignOutButton, TabBar } from "@/components/nav";
+import { CommandPalette } from "@/components/command-palette";
+import { NavLinks, NotificationBell, SignOutButton, TabBar } from "@/components/nav";
 import { requireProfile } from "@/lib/auth";
+import { getCaseOverviews } from "@/lib/cases";
+import { getNotifications } from "@/lib/notifications";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const profile = await requireProfile();
+  const [cases, notifications] = await Promise.all([getCaseOverviews(), getNotifications()]);
+  const paletteCases = cases.map(({ id, case_code, claimant_alias, specialty, has_output }) => ({ id, case_code, claimant_alias, specialty, has_output }));
 
   return (
     <>
@@ -20,6 +25,8 @@ export default async function PortalLayout({ children }: { children: React.React
             <SafetyBadge />
           </div>
           <div className="ml-auto flex items-center gap-3 text-sm">
+            <CommandPalette cases={paletteCases} role={profile.role} />
+            <NotificationBell unread={notifications.filter((item) => !item.read_at).length} />
             <InstallButton />
             <span className="hidden text-muted lg:inline">{profile.full_name || profile.email}</span>
             <span

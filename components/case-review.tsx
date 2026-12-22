@@ -8,6 +8,7 @@ import type { CaseRow, Claim, Role } from "@/lib/types";
 import { Notice } from "./notice";
 import { ReviewWorkspace, type CheckClaim } from "./review-workspace";
 import { useSources } from "./source";
+import { TextDiff } from "./text-diff";
 
 const saveCheck: CheckClaim = (claim, check) =>
   request<Claim>(`/api/claims/${claim.id}`, {
@@ -43,6 +44,7 @@ const DONE: Record<Action, string> = { save: "Draft saved.", approve: "Summary a
 function ApprovalPanel({ kase, claims, isReviewer }: { kase: CaseRow; claims: Claim[]; isReviewer: boolean }) {
   const router = useRouter();
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const [comparing, setComparing] = useState(false);
   const [busy, setBusy] = useState<Action | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const approved = kase.status === "approved";
@@ -82,6 +84,10 @@ function ApprovalPanel({ kase, claims, isReviewer }: { kase: CaseRow; claims: Cl
         ) : (
           <p className="rounded-lg border border-line bg-surface p-5 text-sm leading-relaxed whitespace-pre-line">{kase.summary}</p>
         )}
+        {comparing && <TextDiff before={kase.structured_output?.draft_summary ?? ""} after={kase.summary ?? ""} />}
+        <button type="button" onClick={() => setComparing(!comparing)} aria-expanded={comparing} className="link text-sm">
+          {comparing ? "Hide changes" : "Show what changed from Claude's version"}
+        </button>
         {isReviewer && (
           <div className="flex flex-wrap items-center gap-3">
             {approved ? (

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { CommentForm } from "@/components/comment-form";
 import { buildFeed, type ActivityRow } from "@/lib/activity";
 import { requireProfile } from "@/lib/auth";
-import { getCase, getPersonNames } from "@/lib/cases";
+import { getCase, getPeople, getPersonNames } from "@/lib/cases";
 import { formatDateTime } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
@@ -15,8 +15,9 @@ export default async function ActivityPage({ params }: PageProps<"/cases/[id]/ac
   const kase = await getCase((await params).id);
   const supabase = await createClient();
   type Comment = { id: string; author_id: string | null; body: string; created_at: string };
-  const [names, activity, comments] = await Promise.all([
+  const [names, people, activity, comments] = await Promise.all([
     getPersonNames(),
+    getPeople(),
     supabase
       .from("activity")
       .select("id, actor_id, action, detail, created_at")
@@ -39,7 +40,7 @@ export default async function ActivityPage({ params }: PageProps<"/cases/[id]/ac
 
   return (
     <div className="max-w-3xl space-y-8">
-      <CommentForm caseId={kase.id} />
+      <CommentForm caseId={kase.id} people={people} />
       <ol className="card divide-y divide-line">
         {feed.map((entry) => (
           <li key={entry.key} className="px-5 py-3 text-sm">

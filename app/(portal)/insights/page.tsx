@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { ReviewOutcomes, RunOutcomes, type ClaimCount } from "@/components/insight-charts";
 import type { RunStatus } from "@/lib/ai/validator";
+import { estimateCost } from "@/lib/ai-cost";
 import { requireProfile } from "@/lib/auth";
+import { formatMoney } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import type { CaseStatus } from "@/lib/types";
 
@@ -18,6 +20,8 @@ interface Insights {
   avg_confidence: number | null;
   median_latency_ms: number | null;
   median_hours_to_approval: number | null;
+  added_by_people: number;
+  usage: { kind: string; model: string | null; calls: number; input: number; output: number }[];
 }
 
 const percent = (part: number, whole: number) => (whole === 0 ? "None yet" : `${Math.round((part / whole) * 100)}%`);
@@ -72,6 +76,68 @@ export default async function InsightsPage() {
         <ReviewOutcomes counts={insights.claims} />
         <RunOutcomes runs={insights.runs} total={totalRuns} medianLatencyMs={insights.median_latency_ms} />
       </div>
+      <p className="text-sm">
+        {insights.added_by_people === 0
+          ? "Reviewers haven't had to add any facts that Claude missed."
+          : `Reviewers added ${insights.added_by_people} ${insights.added_by_people === 1 ? "fact" : "facts"} that Claude missed.`}
+      </p>
+      <Usage usage={insights.usage} />
     </div>
+  );
+}
+
+const USAGE_LABELS: Record<string, string> = { analysis: "Analyses", question: "Questions", draft: "Drafts", transcription: "Scans read" };
+
+function Usage({ usage }: { usage: Insights["usage"] }) {
+  if (usage.length === 0) return null;
+  const rows = usage.map((row) => ({ ...row, cost: estimateCost(row.model, row.input, row.output) }));
+  const known = rows.every((row) => row.cost !== null);
+  const total = rows.reduce((sum, row) => sum + (row.cost ?? 0), 0);
+  return (
+    <section className="card">
+      <div className="border-b border-line px-5 py-3">
+        <h2 className="font-bold">Claude usage</h2>
+        <p className="text-sm text-muted">
+          About {formatMoney(total)} so far{!known && ", not counting models without a listed price"}. Estimated from list prices, so check your
+          Anthropic bill for the real figure.
+        </p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-line text-muted">
+            <tr className="*:px-5 *:py-2.5 *:font-semibold">
+              <th scope="col">Used for</th>
+              <th scope="col">Model</th>
+              <th scope="col" className="text-right">
+                Calls
+              </th>
+              <th scope="col" className="text-right">
+                Tokens in
+              </th>
+              <th scope="col" className="text-right">
+                Tokens out
+              </th>
+              <th scope="col" className="text-right">
+                Estimate
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.map((row) => (
+              <tr key={`${row.kind}-${row.model}`} className="*:px-5 *:py-2.5 tabular-nums">
+                <th scope="row" className="font-semibold">
+                  {USAGE_LABELS[row.kind] ?? row.kind}
+                </th>
+                <td className="text-muted">{row.model ?? "Not recorded"}</td>
+                <td className="text-right">{row.calls}</td>
+                <td className="text-right">{row.input.toLocaleString("en-US")}</td>
+                <td className="text-right">{row.output.toLocaleString("en-US")}</td>
+                <td className="text-right">{row.cost === null ? "Unknown" : formatMoney(row.cost)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

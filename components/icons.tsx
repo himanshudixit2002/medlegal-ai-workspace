@@ -12,6 +12,9 @@ const PATHS = {
   list: "M4 5.5 H16 M4 10 H16 M4 14.5 H16",
   plus: "M10 4 V16 M4 10 H16",
   minus: "M4 10 H16",
+  search: "M8.75 3.5 a5.25 5.25 0 1 0 0.01 0 M12.5 12.5 16.5 16.5",
+  bell: "M10 3.5 a4.5 4.5 0 0 0 -4.5 4.5 v3 L4 13.5 H16 L14.5 11 V8 a4.5 4.5 0 0 0 -4.5 -4.5 M8.5 16 h3",
+  tasks: "M4 5.5 5.5 7 8 4 M4 13.5 5.5 15 8 12 M10.5 5.5 H16 M10.5 13.5 H16",
 } as const;
 
 export type IconName = keyof typeof PATHS;
