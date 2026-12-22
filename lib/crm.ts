@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import type { CaseRow } from "./types";
 
 const TIMEOUT_MS = 10_000;
@@ -33,12 +33,19 @@ export function buildCrmPayload(
 
 export type CrmResult = { ok: true } | { ok: false; status: 502 | 504; error: string };
 
-export async function sendToCrm(url: string, payload: CrmPayload): Promise<CrmResult> {
+/** Lets the receiver check that a request came from this app and wasn't changed. */
+export const signBody = (body: string, secret: string) => `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
+
+export async function sendToCrm(url: string, payload: CrmPayload, secret?: string): Promise<CrmResult> {
+  const body = JSON.stringify(payload);
   try {
     const response = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      headers: {
+        "Content-Type": "application/json",
+        ...(secret ? { "X-MedLegal-Signature": signBody(body, secret) } : null),
+      },
+      body,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (response.ok) return { ok: true };
