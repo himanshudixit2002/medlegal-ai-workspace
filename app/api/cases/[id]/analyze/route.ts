@@ -8,7 +8,7 @@ import { withAiCall } from "@/lib/ai/usage";
 import { decideCaseUpdate, extractWithRepair } from "@/lib/ai/validator";
 import { HttpError, idFrom, parseBody, route, throwDatabaseError } from "@/lib/api";
 import { requireRole } from "@/lib/auth";
-import { requireCase, getDocuments } from "@/lib/cases";
+import { getDocuments, getPlaybooks, requireCase } from "@/lib/cases";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const maxDuration = 300;
@@ -30,6 +30,9 @@ export const POST = route(async (request, context: RouteContext<"/api/cases/[id]
   if (kase.structured_output && !options.confirmReplace) {
     throw new HttpError(409, "This case already has a summary. Confirm that you want to replace it.", "confirm_replace");
   }
+  const playbook = kase.playbook_id
+    ? ((await getPlaybooks()).find((item) => item.id === kase.playbook_id)?.instructions ?? null)
+    : null;
   // Created before the Claude call so that a missing key fails before any spend.
   const admin = createAdminClient();
 
@@ -37,7 +40,7 @@ export const POST = route(async (request, context: RouteContext<"/api/cases/[id]
   const outcome = options.simulateBadOutput
     ? await extractWithRepair(simulateBadOutput)
     : await withAiCall({ kind: "analysis", userId: profile.id, caseId: id }, (meter) =>
-        extractWithRepair(createClaudeCaller(documents, CLAUDE_BUDGET_MS, meter)),
+        extractWithRepair(createClaudeCaller(documents, playbook, CLAUDE_BUDGET_MS, meter)),
       );
   const latency_ms = Math.round(performance.now() - startedAt);
   const update = decideCaseUpdate(outcome, kase.structured_output !== null);

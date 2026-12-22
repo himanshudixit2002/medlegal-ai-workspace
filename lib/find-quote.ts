@@ -7,6 +7,8 @@ export interface SourceDocument {
   id: string;
   title: string;
   pages: string[];
+  /** Pages left out of the analysis, counted from 1. */
+  excluded_pages?: number[];
 }
 
 export interface ClaimSource {
@@ -16,6 +18,14 @@ export interface ClaimSource {
   found: boolean;
   /** For contradictions: what this source says. */
   says?: string;
+}
+
+/** Blanks the pages that were left out. Page numbers stay the same. */
+export function withoutExcludedPages<T extends SourceDocument>(documents: T[]): T[] {
+  return documents.map((document) => ({
+    ...document,
+    pages: document.pages.map((page, index) => (document.excluded_pages?.includes(index + 1) ? "" : page)),
+  }));
 }
 
 const LOOKALIKES: [RegExp, string][] = [

@@ -13,7 +13,12 @@ import type { ModelCaller } from "./validator";
 const { type, schema } = zodOutputFormat(CaseExtractionSchema);
 
 /** `budgetMs` covers both attempts, so a slow first one leaves less time for the retry. */
-export function createClaudeCaller(documents: SourceDocument[], budgetMs: number, meter: TokenMeter): ModelCaller {
+export function createClaudeCaller(
+  documents: SourceDocument[],
+  playbook: string | null,
+  budgetMs: number,
+  meter: TokenMeter,
+): ModelCaller {
   const deadline = Date.now() + budgetMs;
 
   return async (repair) => {
@@ -30,8 +35,8 @@ export function createClaudeCaller(documents: SourceDocument[], budgetMs: number
               {
                 role: "user",
                 content: repair
-                  ? buildRepairPrompt(documents, repair.previousOutput, repair.error)
-                  : buildUserPrompt(documents),
+                  ? buildRepairPrompt(documents, playbook, repair.previousOutput, repair.error)
+                  : buildUserPrompt(documents, playbook),
               },
             ],
             output_config: { format: { type, schema } },
