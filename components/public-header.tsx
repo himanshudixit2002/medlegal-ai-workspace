@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SafetyBadge } from "./badges";
+import { ThemeButton } from "./theme";
 
 export function PublicHeader() {
   return (
@@ -12,9 +13,12 @@ export function PublicHeader() {
         <div className="max-sm:order-1">
           <SafetyBadge />
         </div>
-        <Link href="/login" className="link ml-auto text-sm">
-          Log in
-        </Link>
+        <div className="ml-auto flex items-center gap-4">
+          <ThemeButton />
+          <Link href="/login" className="link text-sm">
+            Log in
+          </Link>
+        </div>
       </div>
     </header>
   );

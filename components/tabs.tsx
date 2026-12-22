@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { PendingBar } from "./pending";
 
 const TABS = [
   ["", "Overview"],
@@ -28,9 +29,10 @@ export function CaseTabs({ caseId }: { caseId: string }) {
             <Link
               href={base + path}
               aria-current={pathname === base + path ? "page" : undefined}
-              className="tab"
+              className="tab relative"
             >
               {label}
+              <PendingBar />
             </Link>
           </li>
         ))}

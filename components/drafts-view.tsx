@@ -241,9 +241,9 @@ function DraftBody({ body, claims }: { body: string; claims: Claim[] }) {
     <article className="card space-y-3 p-6 leading-relaxed sm:p-10">
       {body.split("\n").map((line, i) =>
         line.startsWith("## ") ? (
-          <h3 key={i} className="pt-3 text-lg font-bold first:pt-0">
+          <h2 key={i} className="pt-3 text-lg font-bold first:pt-0">
             {line.slice(3)}
-          </h3>
+          </h2>
         ) : line.trim() ? (
           <p key={i}>
             {tokenize(line).map((token, j) => {

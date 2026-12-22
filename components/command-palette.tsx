@@ -108,11 +108,12 @@ export function CommandPalette({ cases, role }: { cases: PaletteCase[]; role: Ro
       <button
         type="button"
         onClick={() => dialog.current?.showModal()}
-        aria-label="Search cases and records"
         className="flex items-center gap-2 rounded-md border border-line px-2.5 py-1.5 text-sm text-muted hover:border-petrol"
       >
         <Icon name="search" className="size-4" />
-        <span className="max-lg:hidden">Search</span>
+        <span className="max-lg:sr-only">
+          Search<span className="sr-only"> cases and records</span>
+        </span>
         <kbd className="rounded border border-line px-1 text-xs max-lg:hidden">⌘K</kbd>
       </button>
       <dialog
