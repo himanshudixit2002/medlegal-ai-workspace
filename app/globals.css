@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@theme {
+  --color-page: #edf1f4;
+  --color-ink: #14253a;
+  --color-muted: #52637a;
+  --color-line: #cfd8e1;
+  --color-petrol: #0e5560;
+  --color-petrol-dark: #09414a;
+  --color-marker: #ffe45c;
+
+  --font-sans: var(--font-public-sans), system-ui, sans-serif;
+  --font-record: var(--font-courier-prime), "Courier New", monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-page text-ink antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-petrol;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-petrol text-white enabled:hover:bg-petrol-dark;
+  }
+  .btn-secondary {
+    @apply border border-line bg-white text-ink enabled:hover:border-petrol;
+  }
+  .field {
+    @apply block w-full rounded-md border border-line bg-white px-3 py-2 text-sm placeholder:text-muted;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-semibold;
+  }
+  .link {
+    @apply font-semibold text-petrol underline decoration-petrol/30 underline-offset-4 hover:decoration-petrol;
+  }
+}
