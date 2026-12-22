@@ -5,6 +5,7 @@ import type { SourceDocument } from "../find-quote";
 import { CLAUDE_MODEL, createAnthropic, describeApiError } from "./client";
 import { buildRepairPrompt, buildUserPrompt, SYSTEM_PROMPT } from "./prompts";
 import { CaseExtractionSchema } from "./schema";
+import { countTokens, type TokenMeter } from "./usage";
 import type { ModelCaller } from "./validator";
 
 // Only the schema: with the helper's parse() attached, the SDK throws on bad JSON, and we
@@ -12,7 +13,7 @@ import type { ModelCaller } from "./validator";
 const { type, schema } = zodOutputFormat(CaseExtractionSchema);
 
 /** `budgetMs` covers both attempts, so a slow first one leaves less time for the retry. */
-export function createClaudeCaller(documents: SourceDocument[], budgetMs: number): ModelCaller {
+export function createClaudeCaller(documents: SourceDocument[], budgetMs: number, meter: TokenMeter): ModelCaller {
   const deadline = Date.now() + budgetMs;
 
   return async (repair) => {
@@ -43,6 +44,7 @@ export function createClaudeCaller(documents: SourceDocument[], budgetMs: number
       throw new Error(describeApiError(error));
     }
 
+    countTokens(meter, response.usage);
     if (response.stop_reason === "refusal") throw new Error("Claude declined to process these records.");
 
     const text = response.content.filter((block) => block.type === "text").at(-1)?.text ?? "";
