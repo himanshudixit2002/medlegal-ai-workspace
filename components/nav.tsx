@@ -8,6 +8,7 @@ import { Icon, type IconName } from "./icons";
 const LINKS: { href: string; label: string; icon: IconName }[] = [
   { href: "/home", label: "Home", icon: "home" },
   { href: "/cases", label: "Cases", icon: "folder" },
+  { href: "/tasks", label: "Tasks", icon: "tasks" },
   { href: "/insights", label: "Insights", icon: "chart" },
   { href: "/audit-logs", label: "AI runs", icon: "list" },
 ];
@@ -38,7 +39,7 @@ export function TabBar() {
       aria-label="Main"
       data-tab-bar
       data-no-print
-      className="fixed inset-x-0 bottom-0 z-10 grid h-(--tab-bar) grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-10 grid h-(--tab-bar) grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       {LINKS.map(({ href, label, icon }) => (
         <Link
@@ -52,6 +53,23 @@ export function TabBar() {
         </Link>
       ))}
     </nav>
+  );
+}
+
+export function NotificationBell({ unread }: { unread: number }) {
+  return (
+    <Link
+      href="/notifications"
+      aria-label={unread === 0 ? "Notifications" : `Notifications, ${unread} unread`}
+      className="relative inline-flex size-9 items-center justify-center rounded-md text-muted hover:bg-page hover:text-ink"
+    >
+      <Icon name="bell" />
+      {unread > 0 && (
+        <span className="absolute -top-0.5 -right-0.5 min-w-4.5 rounded-full bg-red-700 px-1 text-center text-[11px] leading-4.5 font-bold text-white" aria-hidden>
+          {unread > 9 ? "9+" : unread}
+        </span>
+      )}
+    </Link>
   );
 }
 

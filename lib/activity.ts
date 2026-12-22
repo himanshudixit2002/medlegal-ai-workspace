@@ -2,7 +2,7 @@ export interface ActivityRow {
   id: number;
   actor_id: string | null;
   action: string;
-  detail: { text?: string; note?: string; documents?: number; outcome?: string; reviewer_id?: string };
+  detail: { text?: string; note?: string; documents?: number; outcome?: string; reviewer_id?: string; pages?: number; days?: number };
   created_at: string;
 }
 
@@ -47,6 +47,32 @@ function describe(row: ActivityRow, names: Record<string, string>): string {
       return "approved the summary";
     case "reopened":
       return "reopened the case";
+    case "claim_added":
+      return `added a claim Claude missed: ${detail.text ?? ""}`;
+    case "pages_excluded":
+      return detail.pages === 0 ? `put every page of ${detail.text} back` : `left ${plural(detail.pages ?? 0, "page")} of ${detail.text} out of the analysis`;
+    case "task_added":
+      return `added a task: ${detail.text ?? ""}`;
+    case "task_done":
+      return `finished a task: ${detail.text ?? ""}`;
+    case "task_open":
+      return `reopened a task: ${detail.text ?? ""}`;
+    case "task_dismissed":
+      return `dismissed a task: ${detail.text ?? ""}`;
+    case "request_draft":
+      return `moved a request back to not sent: ${detail.text ?? ""}`;
+    case "request_sent":
+      return `sent a request: ${detail.text ?? ""}`;
+    case "request_received":
+      return `received a record: ${detail.text ?? ""}`;
+    case "request_unavailable":
+      return `marked a record as not existing: ${detail.text ?? ""}`;
+    case "share_created":
+      return `created a share link that works for ${plural(detail.days ?? 0, "day")}`;
+    case "share_revoked":
+      return "turned off a share link";
+    case "share_viewed":
+      return "opened the shared report";
     case "crm_sent":
       return "sent the case to the CRM";
     default: {
@@ -78,7 +104,7 @@ export function buildFeed(
     }
     const verb = CLAIM_VERBS[row.action];
     if (!verb) {
-      feed.push({ key: `a${row.id}`, actor: nameOf(actor), at, text: describe(row, names) });
+      feed.push({ key: `a${row.id}`, actor: row.action === "share_viewed" ? "A visitor" : nameOf(actor), at, text: describe(row, names) });
       previousChecker = undefined;
       continue;
     }
