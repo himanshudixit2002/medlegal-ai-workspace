@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { SafetyBadge } from "@/components/badges";
-import { NavLinks, SignOutButton } from "@/components/nav";
+import { NavLinks, SignOutButton, TabBar } from "@/components/nav";
 import { requireProfile } from "@/lib/auth";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
@@ -8,13 +8,16 @@ export default async function PortalLayout({ children }: { children: React.React
 
   return (
     <>
-      <header className="sticky top-0 z-10 border-b border-line bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
-          <Link href="/cases" className="font-bold text-petrol">
-            MedLegal AI Workspace
+      <header className="sticky top-0 z-10 border-b border-line bg-white" data-no-print>
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-1.5 px-4 py-2.5 sm:px-6">
+          <Link href="/home" className="font-bold text-petrol">
+            MedLegal AI
+            <span className="max-sm:hidden"> Workspace</span>
           </Link>
           <NavLinks />
-          <SafetyBadge />
+          <div className="max-md:order-1">
+            <SafetyBadge />
+          </div>
           <div className="ml-auto flex items-center gap-3 text-sm">
             <span className="hidden text-muted lg:inline">{profile.full_name || profile.email}</span>
             <span
@@ -28,7 +31,8 @@ export default async function PortalLayout({ children }: { children: React.React
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">{children}</main>
+      <main className="mx-auto max-w-7xl px-4 pt-6 pb-[calc(var(--tab-bar)+2rem)] sm:px-6 md:pt-8 print:p-0">{children}</main>
+      <TabBar />
     </>
   );
 }

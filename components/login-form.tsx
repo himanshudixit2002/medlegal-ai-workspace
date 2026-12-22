@@ -42,7 +42,7 @@ export function LoginForm() {
         setMode("login");
         setMessage({ tone: "success", text: "Check your email to confirm your account, then log in." });
       } else {
-        router.replace("/cases");
+        router.replace("/home");
         router.refresh();
         return; // Stay busy until the next page loads.
       }
