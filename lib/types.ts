@@ -124,6 +124,7 @@ export interface Draft {
   title: string;
   body: string;
   version: number;
+  run_id: string | null;
   model: string | null;
   updated_by: string | null;
   created_at: string;

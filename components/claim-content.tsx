@@ -1,7 +1,7 @@
 import type { BodyRegion, EventCategory, Stance, WorkCapacity } from "@/lib/ai/schema";
 import { formatRecordDate, formatRecordRange } from "@/lib/dates";
 import { formatMoney } from "@/lib/format";
-import type { Claim, ClaimKind } from "@/lib/types";
+import type { Claim, ClaimKind, ClaimStatus } from "@/lib/types";
 
 export const KIND_LABELS: Record<ClaimKind, { one: string; many: string }> = {
   event: { one: "Timeline event", many: "Timeline" },
@@ -13,6 +13,13 @@ export const KIND_LABELS: Record<ClaimKind, { one: string; many: string }> = {
   work_status: { one: "Work status", many: "Work status" },
   bill: { one: "Bill", many: "Bills" },
 };
+export const CLAIM_STATUS_LABELS: Record<ClaimStatus, string> = {
+  unreviewed: "To check",
+  verified: "Verified",
+  corrected: "Corrected",
+  rejected: "Rejected",
+};
+
 export const KINDS = Object.keys(KIND_LABELS) as ClaimKind[];
 
 export const CATEGORY_LABELS: Record<EventCategory, string> = {
