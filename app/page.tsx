@@ -18,6 +18,15 @@ const STEPS = [
   },
 ];
 
+const CAPABILITIES = [
+  { title: "Messy records", text: "Reads PDFs, scans, and handwriting. Flags duplicate pages and pages that belong to someone else." },
+  { title: "Medical picture", text: "Diagnoses on a body map, medications, work restrictions over time, and every provider involved." },
+  { title: "Bills", text: "A ledger by provider with exact totals. Charges billed twice are caught and left out." },
+  { title: "Drafts", text: "Memos, examiner letters, and outlines written only from claims a person accepted, with every citation checked." },
+  { title: "Follow-up", text: "Requests for missing records, suggested tasks, deadlines, and a calendar for the whole team." },
+  { title: "Sharing", text: "Word and CSV exports, numbered record packets, and report links that expire and log each visit." },
+];
+
 const FAILURES = [
   {
     title: "The output is malformed or unsure",
@@ -63,7 +72,7 @@ export default function LandingPage() {
             <ol className="mt-8 grid gap-8 md:grid-cols-3">
               {STEPS.map((step, i) => (
                 <li key={step.title}>
-                  <span className="inline-flex size-8 items-center justify-center rounded bg-marker font-bold" aria-hidden>
+                  <span className="inline-flex size-8 items-center justify-center rounded bg-marker font-bold text-ink-fixed" aria-hidden>
                     {i + 1}
                   </span>
                   <h3 className="mt-3 text-lg font-bold">{step.title}</h3>
@@ -80,6 +89,20 @@ export default function LandingPage() {
             This is the sample case&apos;s timeline. Select any event to read the passage behind it.
           </p>
           <LandingTimeline />
+        </section>
+
+        <section className="border-t border-line">
+          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+            <h2 className="text-2xl font-bold">From a box of records to a signed report</h2>
+            <dl className="mt-8 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+              {CAPABILITIES.map((item) => (
+                <div key={item.title}>
+                  <dt className="font-bold">{item.title}</dt>
+                  <dd className="mt-1.5 leading-relaxed text-muted">{item.text}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </section>
 
         <section className="border-t border-line bg-surface">

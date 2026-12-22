@@ -28,7 +28,7 @@ export function InstallButton() {
   return (
     <button
       type="button"
-      className="link text-sm"
+      className="menu-item"
       onClick={() => {
         void prompt.prompt();
         setPrompt(null); // The browser allows each prompt to be used once.

@@ -147,7 +147,7 @@ function Calendar({ agenda, today }: { agenda: CalendarItem[]; today: string }) 
             <tr key={week[0]} className="divide-x divide-line border-b border-line last:border-b-0">
               {week.map((date) => (
                 <td key={date} className={`h-28 p-1.5 align-top ${date.startsWith(month) ? "" : "bg-page/60 text-muted"}`}>
-                  <span className={`inline-flex size-6 items-center justify-center rounded-full tabular-nums ${date === today ? "bg-petrol font-bold text-white" : ""}`}>
+                  <span className={`inline-flex size-6 items-center justify-center rounded-full tabular-nums ${date === today ? "bg-petrol font-bold text-on-petrol" : ""}`}>
                     {Number(date.slice(8))}
                   </span>
                   <ul className="mt-1 space-y-1">

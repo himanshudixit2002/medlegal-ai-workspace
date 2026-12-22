@@ -114,6 +114,7 @@ export function BodyMap({
           <span className="size-3 rounded-sm bg-(--color-chart-2)" aria-hidden />
           Before the incident
         </span>
+        <span className="w-full text-center text-muted">Shows the region, not left or right</span>
       </figcaption>
     </figure>
   );
