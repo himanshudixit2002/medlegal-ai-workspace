@@ -1,18 +1,15 @@
 import { z } from "zod";
-import { HttpError, parseBody, route } from "@/lib/api";
+import { parseBody, route, throwDatabaseError } from "@/lib/api";
 import { requireRole } from "@/lib/auth";
-import { MAX_NOTES_CHARS } from "@/lib/limits";
+import { DocumentsSchema } from "@/lib/document-input";
 import { createClient } from "@/lib/supabase/server";
 
 const NewCaseSchema = z.object({
   claimant_alias: z.string().trim().min(1).max(120),
   contact_email: z.email().max(254),
-  // Postgres text can't store NUL characters, which some PDFs contain.
-  raw_notes: z
-    .string()
-    .transform((notes) => notes.replaceAll("\0", "").trim())
-    .pipe(z.string().min(1, "Case notes are required").max(MAX_NOTES_CHARS)),
   assigned_reviewer: z.uuid().nullable(),
+  due_date: z.iso.date().nullable(),
+  documents: DocumentsSchema,
 });
 
 export const POST = route(async (request) => {
@@ -20,10 +17,13 @@ export const POST = route(async (request) => {
   const input = await parseBody(request, NewCaseSchema);
 
   const supabase = await createClient();
-  const { data, error } = await supabase.from("cases").insert(input).select("id").single<{ id: string }>();
-  if (error) {
-    console.error("Case insert failed", error);
-    throw new HttpError(500, "Could not create the case.");
-  }
-  return Response.json({ id: data.id }, { status: 201 });
+  const { data, error } = await supabase.rpc("create_case", {
+    p_claimant_alias: input.claimant_alias,
+    p_contact_email: input.contact_email,
+    p_assigned_reviewer: input.assigned_reviewer,
+    p_due_date: input.due_date,
+    p_documents: input.documents,
+  });
+  if (error) throwDatabaseError(error);
+  return Response.json({ id: data }, { status: 201 });
 });

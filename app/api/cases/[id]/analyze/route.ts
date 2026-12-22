@@ -1,16 +1,18 @@
 import { z } from "zod";
-import { CLAUDE_MODEL, createClaudeCaller } from "@/lib/ai/analyze";
+import { createClaudeCaller } from "@/lib/ai/analyze";
+import { buildClaims } from "@/lib/ai/claims";
+import { CLAUDE_MODEL } from "@/lib/ai/client";
 import { PROMPT_VERSION } from "@/lib/ai/prompts";
 import { simulateBadOutput } from "@/lib/ai/simulate";
 import { decideCaseUpdate, extractWithRepair } from "@/lib/ai/validator";
-import { caseIdFrom, HttpError, parseBody, route } from "@/lib/api";
+import { HttpError, idFrom, parseBody, route, throwDatabaseError } from "@/lib/api";
 import { requireRole } from "@/lib/auth";
+import { requireCase, getDocuments } from "@/lib/cases";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
-import type { CaseRow } from "@/lib/types";
 
-// Two Claude calls plus SDK retries. See the timeout in lib/ai/analyze.ts.
 export const maxDuration = 300;
+/** Time for both Claude attempts, leaving room to save the result. */
+const CLAUDE_BUDGET_MS = 270_000;
 
 const AnalyzeSchema = z.object({
   simulateBadOutput: z.boolean().default(false),
@@ -19,66 +21,44 @@ const AnalyzeSchema = z.object({
 });
 
 export const POST = route(async (request, context: RouteContext<"/api/cases/[id]/analyze">) => {
-  await requireRole("staff");
-  const id = await caseIdFrom(context);
+  const profile = await requireRole("staff");
+  const id = await idFrom(context);
   const options = await parseBody(request, AnalyzeSchema);
 
-  const supabase = await createClient();
-  const { data: kase, error: loadError } = await supabase
-    .from("cases")
-    .select("raw_notes, structured_output, updated_at")
-    .eq("id", id)
-    .maybeSingle<Pick<CaseRow, "raw_notes" | "structured_output" | "updated_at">>();
-  if (loadError) throw loadError;
-  if (!kase) throw new HttpError(404, "Case not found.");
+  const [kase, documents] = await Promise.all([requireCase(id), getDocuments(id)]);
   if (kase.structured_output && !options.confirmReplace) {
     throw new HttpError(409, "This case already has a summary. Confirm that you want to replace it.", "confirm_replace");
   }
-
   // Created before the Claude call so that a missing key fails before any spend.
   const admin = createAdminClient();
 
   const startedAt = performance.now();
   const outcome = await extractWithRepair(
-    options.simulateBadOutput ? simulateBadOutput : createClaudeCaller(kase.raw_notes),
+    options.simulateBadOutput ? simulateBadOutput : createClaudeCaller(documents, CLAUDE_BUDGET_MS),
   );
   const latency_ms = Math.round(performance.now() - startedAt);
   const update = decideCaseUpdate(outcome, kase.structured_output !== null);
 
-  // Log first: if this fails, the case must not change without an audit entry.
-  const { error: logError } = await admin.from("ai_runs").insert({
-    case_id: id,
-    prompt_version: PROMPT_VERSION,
-    model: options.simulateBadOutput ? "simulated" : CLAUDE_MODEL,
-    status: outcome.status,
-    confidence_score: outcome.confidence,
-    latency_ms,
-    retry_count: outcome.retryCount,
-    error_message: outcome.error,
-    raw_response: {
-      simulated: options.simulateBadOutput,
-      attempts: outcome.attempts,
-      // Keeps the old version recoverable when a new draft replaces it.
-      ...(update?.structured_output && kase.structured_output
-        ? { replaced_output: kase.structured_output }
-        : null),
+  const { data: applied, error } = await admin.rpc("apply_ai_run", {
+    p_case_id: id,
+    p_revision: kase.revision,
+    p_run: {
+      prompt_version: PROMPT_VERSION,
+      model: options.simulateBadOutput ? "simulated" : CLAUDE_MODEL,
+      status: outcome.status,
+      confidence_score: outcome.confidence,
+      latency_ms,
+      retry_count: outcome.retryCount,
+      error_message: outcome.error,
+      raw_response: { simulated: options.simulateBadOutput, attempts: outcome.attempts },
+      triggered_by: profile.id,
     },
+    p_update: update,
+    p_claims: update?.structured_output ? buildClaims(update.structured_output, documents) : [],
   });
-  if (logError) throw logError;
-
-  if (update) {
-    // Matching on updated_at stops a slow run from overwriting a newer review.
-    const { data: updated, error: updateError } = await admin
-      .from("cases")
-      .update(update)
-      .eq("id", id)
-      .eq("updated_at", kase.updated_at)
-      .select("id");
-    if (updateError) throw updateError;
-    if (updated.length === 0) {
-      throw new HttpError(409, "The case changed while the analysis was running. The run was logged but not applied.");
-    }
+  if (error) throwDatabaseError(error);
+  if (applied === "stale") {
+    throw new HttpError(409, "The case changed while the analysis was running. The run was logged but not applied.");
   }
-
   return Response.json({ status: outcome.status, error: outcome.error });
 });

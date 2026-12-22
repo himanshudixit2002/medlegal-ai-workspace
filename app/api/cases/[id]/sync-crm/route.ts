@@ -1,30 +1,30 @@
-import { caseIdFrom, HttpError, route } from "@/lib/api";
+import { HttpError, idFrom, route } from "@/lib/api";
 import { requireRole } from "@/lib/auth";
+import { requireCase } from "@/lib/cases";
 import { buildCrmPayload, sendToCrm } from "@/lib/crm";
-import { createClient } from "@/lib/supabase/server";
-import type { CaseRow } from "@/lib/types";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const POST = route(async (_request, context: RouteContext<"/api/cases/[id]/sync-crm">) => {
-  await requireRole("staff");
-  const id = await caseIdFrom(context);
-
-  const supabase = await createClient();
-  const { data: kase, error } = await supabase
-    .from("cases")
-    .select("case_code, claimant_alias, contact_email, specialty, urgency, structured_output, status")
-    .eq("id", id)
-    .maybeSingle<CaseRow>();
-  if (error) throw error;
-  if (!kase) throw new HttpError(404, "Case not found.");
-  if (kase.status !== "approved" || !kase.structured_output) {
+  const profile = await requireRole("staff");
+  const kase = await requireCase(await idFrom(context));
+  if (kase.status !== "approved" || !kase.summary) {
     throw new HttpError(409, "Only approved cases can be sent to the CRM.");
   }
 
   const webhookUrl = process.env.N8N_WEBHOOK_URL;
   if (!webhookUrl) throw new HttpError(503, "N8N_WEBHOOK_URL is not set on the server.");
+  const admin = createAdminClient();
 
-  const payload = buildCrmPayload(kase, kase.structured_output.draft_summary);
+  const payload = buildCrmPayload(kase, kase.summary);
   const result = await sendToCrm(webhookUrl, payload);
   if (!result.ok) throw new HttpError(result.status, result.error);
+
+  // The CRM already has the case, so a logging failure must not look like a failed send.
+  const { error } = await admin.rpc("mark_crm_sent", {
+    p_case_id: kase.id,
+    p_actor: profile.id,
+    p_key: payload.idempotency_key,
+  });
+  if (error) console.error("Could not record the CRM send", error);
   return Response.json({ ok: true, idempotency_key: payload.idempotency_key });
 });

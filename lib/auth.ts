@@ -35,9 +35,15 @@ export async function requireProfile(): Promise<Profile> {
 }
 
 /** For API routes: returns the profile or throws a 401/403. */
-export async function requireRole(role: Role): Promise<Profile> {
+export async function requireMember(): Promise<Profile> {
   const session = await getSession();
   if (!session.signedIn) throw new HttpError(401, "Sign in to continue.");
-  if (session.profile?.role !== role) throw new HttpError(403, `Only ${role} accounts can do this.`);
+  if (!session.profile) throw new HttpError(403, "This account has no profile.");
   return session.profile;
+}
+
+export async function requireRole(role: Role): Promise<Profile> {
+  const profile = await requireMember();
+  if (profile.role !== role) throw new HttpError(403, `Only ${role} accounts can do this.`);
+  return profile;
 }
