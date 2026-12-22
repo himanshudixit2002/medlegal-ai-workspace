@@ -119,7 +119,7 @@ export function Answer({ item }: { item: AnsweredQuestion }) {
                 type="button"
                 aria-label={`Open source ${number}`}
                 onClick={() => open(citations[number - 1]!)}
-                className="mx-0.5 inline-flex min-w-5 items-center justify-center rounded bg-marker px-1 align-text-top text-xs font-semibold text-ink hover:brightness-95"
+                className="mx-0.5 inline-flex min-w-5 items-center justify-center rounded bg-marker px-1 align-text-top text-xs font-semibold text-ink-fixed hover:brightness-95"
               >
                 {number}
               </button>

@@ -10,6 +10,8 @@
   --color-line: #cfd8e1;
   --color-petrol: #0e5560;
   --color-petrol-dark: #09414a;
+  /* Text on a petrol button. */
+  --color-on-petrol: #ffffff;
   --color-marker: #ffe45c;
   /* Checked as a set for color blindness and contrast, in this order. */
   --color-chart-1: #0083a0;
@@ -47,10 +49,10 @@
     @apply inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary {
-    @apply bg-petrol text-white enabled:hover:bg-petrol-dark;
+    @apply bg-petrol text-on-petrol enabled:hover:bg-petrol-dark;
   }
   .btn-link-primary {
-    @apply bg-petrol text-white hover:bg-petrol-dark;
+    @apply bg-petrol text-on-petrol hover:bg-petrol-dark;
   }
   .btn-secondary {
     @apply border border-line bg-surface text-ink enabled:hover:border-petrol;
@@ -73,6 +75,12 @@
   .tab {
     @apply block border-b-2 border-transparent py-2.5 text-sm font-semibold whitespace-nowrap text-muted hover:text-ink aria-[current=page]:border-petrol aria-[current=page]:text-ink aria-selected:border-petrol aria-selected:text-ink;
   }
+  .skeleton {
+    @apply rounded-md bg-line;
+  }
+  .menu-item {
+    @apply flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-semibold hover:bg-page;
+  }
   .card {
     @apply rounded-lg border border-line bg-surface;
   }
@@ -82,13 +90,99 @@
     @apply fixed inset-x-0 top-auto bottom-0 m-0 h-[80dvh] max-h-none w-full max-w-none rounded-t-xl bg-surface text-ink sm:inset-y-0 sm:right-0 sm:left-auto sm:h-dvh sm:w-[34rem] sm:rounded-none;
   }
   .source-dialog::backdrop {
-    @apply bg-ink/40;
+    @apply bg-black/50;
   }
 }
 
 @media (width < 48rem) {
   :root:has([data-tab-bar]) {
     --tab-bar: calc(3.75rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* Dark mode changes the colors behind the names, so components don't need dark variants.
+   Screen only: reports always print dark on white. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-page: #0f1a26;
+    --color-surface: #172534;
+    --color-ink: #e6edf4;
+    --color-muted: #a3b3c5;
+    --color-line: #2c3e52;
+    --color-petrol: #5cbecb;
+    --color-petrol-dark: #7ccfda;
+    --color-on-petrol: #06232a;
+    --color-chart-1: #1a94b4;
+    --color-chart-2: #c08f12;
+    --color-chart-3: #cc4458;
+
+    --color-slate-200: #2c3e52;
+    --color-slate-400: #8295aa;
+    --color-slate-500: #a3b3c5;
+    --color-slate-800: #d5dfe9;
+    --color-sky-100: #13344d;
+    --color-sky-900: #b3dcf8;
+    --color-amber-50: #2a2212;
+    --color-amber-100: #3b2f13;
+    --color-amber-400: #96731f;
+    --color-amber-500: #d99a1c;
+    --color-amber-700: #e3b34f;
+    --color-amber-800: #edc469;
+    --color-amber-900: #f3d28a;
+    --color-amber-950: #f8e2b2;
+    --color-emerald-50: #10291f;
+    --color-emerald-100: #143b2d;
+    --color-emerald-300: #2f6b55;
+    --color-emerald-500: #2fae83;
+    --color-emerald-700: #5fd3a6;
+    --color-emerald-900: #b0ecd3;
+    --color-red-50: #2e1719;
+    --color-red-100: #472123;
+    --color-red-300: #8a3f3f;
+    --color-red-600: #ef6a63;
+    --color-red-700: #f69089;
+    --color-red-900: #fcc6c1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .source-dialog,
+  .source-dialog::backdrop {
+    transition:
+      translate 200ms ease-out,
+      opacity 200ms ease-out,
+      overlay 200ms allow-discrete,
+      display 200ms allow-discrete;
+  }
+  .source-dialog:not([open]) {
+    translate: 0 2rem;
+    opacity: 0;
+  }
+  @starting-style {
+    .source-dialog[open] {
+      translate: 0 2rem;
+      opacity: 0;
+    }
+  }
+  .skeleton {
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  .pending-bar {
+    animation: pending 900ms ease-in-out infinite alternate;
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+@keyframes pending {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
   }
 }
 
