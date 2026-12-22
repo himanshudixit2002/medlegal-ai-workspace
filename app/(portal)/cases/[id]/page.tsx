@@ -5,21 +5,27 @@ import { CaseBanners } from "@/components/case-banners";
 import { CaseBrief } from "@/components/case-brief";
 import { CrmButton } from "@/components/crm-button";
 import { EmptyOutput } from "@/components/empty-output";
+import { Readiness } from "@/components/readiness";
 import { requireProfile } from "@/lib/auth";
-import { getCase, getClaims, getPeople, getPlaybooks, getRuns } from "@/lib/cases";
+import { getCase, getCaseTasks, getClaims, getPeople, getPlaybooks, getRecordRequests, getRuns } from "@/lib/cases";
 import { formatConfidence, formatDateTime } from "@/lib/format";
+import { assessReadiness } from "@/lib/readiness";
 
 export const metadata: Metadata = { title: "Case" };
 
 export default async function CaseOverviewPage({ params }: PageProps<"/cases/[id]">) {
   const profile = await requireProfile();
   const kase = await getCase((await params).id);
-  const [claims, runs, people, playbooks] = await Promise.all([
+  const [claims, runs, people, playbooks, tasks, requests] = await Promise.all([
     getClaims(kase.current_run_id),
     getRuns(kase.id),
     getPeople(),
     getPlaybooks(),
+    getCaseTasks(kase.id),
+    getRecordRequests(kase.id),
   ]);
+  const run = runs.find((item) => item.id === kase.current_run_id);
+  const hasNewDocuments = run !== undefined && kase.documents_updated_at > run.created_at;
   const checked = claims.filter((claim) => claim.status !== "unreviewed").length;
   const approver = people.find((person) => person.id === kase.approved_by);
 
@@ -56,6 +62,7 @@ export default async function CaseOverviewPage({ params }: PageProps<"/cases/[id
               </Link>
             </div>
           )}
+          <Readiness caseId={kase.id} steps={assessReadiness(kase, claims, hasNewDocuments, requests, tasks)} />
           {kase.approved_at && (
             <p className="text-sm">
               Approved{approver && ` by ${approver.full_name || approver.email}`} on {formatDateTime(kase.approved_at)}

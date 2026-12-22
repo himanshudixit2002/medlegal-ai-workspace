@@ -4,7 +4,7 @@ import { cache } from "react";
 import { z } from "zod";
 import { HttpError } from "./api";
 import { createClient } from "./supabase/server";
-import type { AiRunRow, CaseDocument, CaseOverview, CaseRow, Claim, Person, Playbook } from "./types";
+import type { AiRunRow, CaseDocument, CaseOverview, CaseRow, Claim, Person, Playbook, RecordRequest, TaskRow } from "./types";
 
 // Every loader runs as the signed-in user, so RLS applies.
 
@@ -119,6 +119,32 @@ export const getPlaybooks = cache(async (): Promise<Playbook[]> => {
       .order("name")
       .overrideTypes<Playbook[], { merge: false }>(),
     "playbooks",
+  );
+});
+
+export const getCaseTasks = cache(async (caseId: string): Promise<TaskRow[]> => {
+  const supabase = await createClient();
+  return unwrap(
+    await supabase
+      .from("tasks")
+      .select("id, case_id, kind, title, due_date, assignee_id, status, source_key, completed_at, created_at")
+      .eq("case_id", caseId)
+      .order("created_at")
+      .overrideTypes<TaskRow[], { merge: false }>(),
+    "tasks",
+  );
+});
+
+export const getRecordRequests = cache(async (caseId: string): Promise<RecordRequest[]> => {
+  const supabase = await createClient();
+  return unwrap(
+    await supabase
+      .from("record_requests")
+      .select("id, record_name, recipient, letter, status, sent_on, follow_up_on, created_at")
+      .eq("case_id", caseId)
+      .order("created_at")
+      .overrideTypes<RecordRequest[], { merge: false }>(),
+    "record requests",
   );
 });
 
