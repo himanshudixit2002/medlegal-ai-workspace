@@ -22,9 +22,11 @@ interface TimelineEvent {
 }
 
 /** A zoomable chart of dated events with treatment gaps marked, above the full list. */
-export function TimelineView({ claims }: { claims: Claim[] }) {
+export function TimelineView({ claims, incidentDate }: { claims: Claim[]; incidentDate: string | null }) {
   const [hidden, setHidden] = useState<ReadonlySet<EventCategory>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [period, setPeriod] = useState<"all" | "before" | "after">("all");
+  const [provider, setProvider] = useState("");
 
   const events = useMemo<TimelineEvent[]>(
     () =>
@@ -43,7 +45,14 @@ export function TimelineView({ claims }: { claims: Claim[] }) {
     [events],
   );
   const categories = [...new Set(events.map((event) => event.category))];
-  const visible = events.filter((event) => !hidden.has(event.category));
+  const providers = [...new Set(events.flatMap((event) => event.claim.data.provider ?? []))].sort();
+  const visible = events.filter(
+    ({ category, claim }) =>
+      !hidden.has(category) &&
+      (!provider || claim.data.provider === provider) &&
+      (period === "all" ||
+        (incidentDate !== null && /^\d{4}/.test(claim.date_text ?? "") && (claim.date_text! < incidentDate) === (period === "before"))),
+  );
   const selected = visible.find((event) => event.claim.id === selectedId);
 
   if (events.length === 0) return <p className="text-sm text-muted">No events have been extracted yet.</p>;
@@ -51,6 +60,37 @@ export function TimelineView({ claims }: { claims: Claim[] }) {
   return (
     <div className="space-y-6">
       <GapSummary gaps={gaps} />
+      <div className="flex flex-wrap items-center gap-2">
+        {incidentDate && (
+          <div role="group" aria-label="Period" className="flex rounded-md border border-line bg-surface p-0.5">
+            {(
+              [
+                ["all", "All"],
+                ["before", "Before incident"],
+                ["after", "From incident on"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={period === value}
+                onClick={() => setPeriod(value)}
+                className="rounded px-3 py-1.5 text-sm font-semibold text-muted aria-pressed:bg-page aria-pressed:text-ink"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {providers.length > 1 && (
+          <select aria-label="Provider" value={provider} onChange={(event) => setProvider(event.target.value)} className="field w-auto">
+            <option value="">Any provider</option>
+            {providers.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        )}
+      </div>
       <div role="group" aria-label="Show event types" className="flex flex-wrap gap-2">
         {categories.map((category) => {
           const shown = !hidden.has(category);
@@ -73,10 +113,14 @@ export function TimelineView({ claims }: { claims: Claim[] }) {
         })}
       </div>
 
-      <TimelineChart events={visible} gaps={gaps} selectedId={selected?.claim.id ?? null} onSelect={setSelectedId} />
+      <TimelineChart events={visible} gaps={gaps} incidentDate={incidentDate} selectedId={selected?.claim.id ?? null} onSelect={setSelectedId} />
       {selected && <EventDetail event={selected} onClose={() => setSelectedId(null)} />}
 
-      <EventList events={visible} gaps={gaps} />
+      {visible.length === 0 ? (
+        <p className="card px-5 py-8 text-sm text-muted">No events match these filters.</p>
+      ) : (
+        <EventList events={visible} gaps={gaps} />
+      )}
       <p className="max-w-prose text-sm text-muted">
         Gaps are calculated from the dates above, not judged by AI. A gap can also mean that records are missing. Evaluations
         for the claim don&apos;t count as treatment.
@@ -119,11 +163,13 @@ function getTicks(min: number, max: number, zoom: number): number[] {
 function TimelineChart({
   events,
   gaps,
+  incidentDate,
   selectedId,
   onSelect,
 }: {
   events: TimelineEvent[];
   gaps: Gap[];
+  incidentDate: string | null;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
 }) {
@@ -138,6 +184,7 @@ function TimelineChart({
   const [min, max] = [first - pad, last + pad];
   const percent = (day: number) => `${((day - min) / (max - min)) * 100}%`;
   const width = (from: number, to: number) => `${((to - from) / (max - min)) * 100}%`;
+  const incidentDay = toDay(incidentDate);
   const lanes = [...new Set(dated.map((event) => event.category))];
 
   function changeZoom(direction: 1 | -1) {
@@ -152,7 +199,7 @@ function TimelineChart({
   return (
     <section aria-label="Timeline chart" className="card">
       <div className="flex items-center justify-end gap-1 border-b border-line px-2 py-1">
-        <span className="mr-auto pl-2 text-sm text-muted">Select an event to see its source</span>
+        <span className="mr-auto pl-2 text-sm text-muted">Select an event to see its source{incidentDate && ". The dashed line is the incident."}</span>
         <button type="button" className="icon-btn" aria-label="Zoom out" disabled={zoom === ZOOM_LEVELS[0]} onClick={() => changeZoom(-1)}>
           <Icon name="minus" />
         </button>
@@ -185,6 +232,13 @@ function TimelineChart({
                 <TickLabel day={tick} showYear={i === 0 || fromDay(tick).slice(5, 7) === "01"} />
               </div>
             ))}
+            {incidentDay !== null && incidentDay >= min && incidentDay <= max && (
+              <div
+                className="absolute top-7 bottom-0 border-l-[1.5px] border-dashed border-ink"
+                style={{ left: percent(incidentDay) }}
+                title={`Incident, ${formatRecordDate(incidentDate)}`}
+              />
+            )}
             {lanes.map((lane) => (
               <div key={lane} className="relative" style={{ height: LANE_PX }}>
                 {dated
@@ -204,7 +258,7 @@ function TimelineChart({
                         style={{ left: percent(start), width: end > start ? `calc(${width(start, end)} + 1.75rem)` : undefined }}
                       >
                         <span
-                          className={`block h-3 rounded-full ring-2 group-hover:bg-petrol-dark ${active ? "bg-ink ring-marker" : "bg-petrol ring-white"}`}
+                          className={`block h-3 rounded-full ring-2 group-hover:bg-petrol-dark ${active ? "bg-ink ring-marker" : "bg-petrol ring-surface"}`}
                         />
                       </button>
                     );
@@ -275,6 +329,7 @@ function EventList({ events, gaps }: { events: TimelineEvent[]; gaps: Gap[] }) {
               <div>
                 <span className="font-semibold tabular-nums">{formatRecordRange(claim.date_text, claim.end_date_text)}</span>
                 {claim.data.category && <span className="ml-2 text-muted sm:ml-0 sm:block">{CATEGORY_LABELS[claim.data.category]}</span>}
+                {claim.data.provider && <span className="block text-muted">{claim.data.provider}</span>}
               </div>
               <div>
                 <p>{claim.text}</p>

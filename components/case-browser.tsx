@@ -59,7 +59,7 @@ export function CaseBrowser({ cases, profileId, today, limit }: { cases: CaseOve
         <button type="button" aria-pressed={mine} onClick={() => setMine(!mine)} className="chip">
           Assigned to me
         </button>
-        <div role="group" aria-label="View" className="ml-auto flex rounded-md border border-line bg-white p-0.5">
+        <div role="group" aria-label="View" className="ml-auto flex rounded-md border border-line bg-surface p-0.5">
           {(["list", "board"] as const).map((value) => (
             <button
               key={value}

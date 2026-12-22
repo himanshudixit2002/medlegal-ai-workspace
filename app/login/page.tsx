@@ -18,7 +18,7 @@ export default async function LoginPage() {
       <div className="mb-8">
         <SafetyBadge />
       </div>
-      <div className="rounded-lg border border-line bg-white p-6">
+      <div className="rounded-lg border border-line bg-surface p-6">
         {!isSupabaseConfigured ? (
           <Notice tone="warning">
             Supabase isn&apos;t configured. Copy .env.example to .env.local, fill in the values, and restart the server.

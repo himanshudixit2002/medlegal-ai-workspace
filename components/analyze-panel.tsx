@@ -68,7 +68,7 @@ export function AnalyzePanel({ caseId, hasOutput }: { caseId: string; hasOutput:
       </div>
 
       {confirming && (
-        <div className="rounded-md border border-line bg-white p-4 text-sm">
+        <div className="rounded-md border border-line bg-surface p-4 text-sm">
           <p>
             {simulate
               ? "The simulated output will fail, so the summary will be kept. The case will move to human review."
