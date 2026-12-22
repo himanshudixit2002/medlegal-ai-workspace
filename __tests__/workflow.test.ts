@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildFeed, type ActivityRow } from "@/lib/activity";
+import { DEMO_CLAIMS } from "@/lib/demo-case";
+import { checkLocally } from "@/lib/local-check";
 import type { CaseOverview } from "@/lib/types";
 import { buildQueue } from "@/lib/work-queue";
 
@@ -49,5 +51,21 @@ describe("buildFeed", () => {
       "Ann created the case with 2 documents",
     ]);
     expect(feed[2]!.items).toEqual(["Rejected: Two", "Verified: One"]);
+  });
+});
+
+describe("checkLocally", () => {
+  const unfound = DEMO_CLAIMS.find((claim) => !claim.grounded)!;
+
+  it("follows the database's rule for quotes that weren't found", () => {
+    expect(checkLocally(unfound, { status: "verified" }).ok).toBe(false);
+    expect(checkLocally(unfound, { status: "verified", note: "Called the clinic" }).ok).toBe(true);
+  });
+
+  it("restores the original wording on undo", () => {
+    const corrected = checkLocally(DEMO_CLAIMS[0]!, { status: "corrected", text: "Changed", date_text: "2025-03-04" });
+    if (!corrected.ok) throw new Error(corrected.error);
+    expect(corrected.data.text).toBe("Changed");
+    expect(checkLocally(corrected.data, { status: "unreviewed" })).toMatchObject({ ok: true, data: DEMO_CLAIMS[0] });
   });
 });

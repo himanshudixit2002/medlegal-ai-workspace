@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SafetyBadge } from "@/components/badges";
+import { InstallButton } from "@/components/install";
 import { NavLinks, SignOutButton, TabBar } from "@/components/nav";
 import { requireProfile } from "@/lib/auth";
 
@@ -19,6 +20,7 @@ export default async function PortalLayout({ children }: { children: React.React
             <SafetyBadge />
           </div>
           <div className="ml-auto flex items-center gap-3 text-sm">
+            <InstallButton />
             <span className="hidden text-muted lg:inline">{profile.full_name || profile.email}</span>
             <span
               className={`rounded px-2 py-0.5 text-xs font-semibold text-white ${

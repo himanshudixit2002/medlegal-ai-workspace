@@ -10,6 +10,7 @@ const TABS = [
   ["/records", "Records"],
   ["/ask", "Ask"],
   ["/activity", "Activity"],
+  ["/report", "Report"],
 ] as const;
 
 export function CaseTabs({ caseId }: { caseId: string }) {

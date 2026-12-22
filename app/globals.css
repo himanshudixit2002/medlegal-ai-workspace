@@ -84,3 +84,15 @@
     --tab-bar: calc(3.75rem + env(safe-area-inset-bottom));
   }
 }
+
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
+  body {
+    background: white;
+  }
+  [data-no-print] {
+    display: none !important;
+  }
+}

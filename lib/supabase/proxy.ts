@@ -2,10 +2,13 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./env";
 
+const PUBLIC_PAGES = new Set(["/", "/login", "/demo"]);
+
 /** Refreshes the session cookie and sends signed-out visitors to /login. */
 export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const isPublic = pathname === "/login" || pathname.startsWith("/api/"); // API routes return their own 401s.
+  // API routes return their own 401s.
+  const isPublic = PUBLIC_PAGES.has(pathname) || pathname.startsWith("/api/");
 
   const redirectToLogin = (from?: NextResponse) => {
     const redirect = NextResponse.redirect(new URL("/login", request.url));
