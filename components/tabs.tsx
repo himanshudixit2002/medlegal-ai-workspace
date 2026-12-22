@@ -7,6 +7,8 @@ const TABS = [
   ["", "Overview"],
   ["/review", "Review"],
   ["/timeline", "Timeline"],
+  ["/medical", "Medical"],
+  ["/bills", "Bills"],
   ["/records", "Records"],
   ["/ask", "Ask"],
   ["/activity", "Activity"],

@@ -9,11 +9,10 @@ export interface ClaimCount {
   n: number;
 }
 
-// Checked for color blindness and contrast as a set, in this order.
 const OUTCOMES: { status: Outcome; label: string; color: string }[] = [
-  { status: "verified", label: "Verified", color: "#0083a0" },
-  { status: "corrected", label: "Corrected", color: "#c98500" },
-  { status: "rejected", label: "Rejected", color: "#b3362b" },
+  { status: "verified", label: "Verified", color: "var(--color-chart-1)" },
+  { status: "corrected", label: "Corrected", color: "var(--color-chart-2)" },
+  { status: "rejected", label: "Rejected", color: "var(--color-chart-3)" },
 ];
 
 const RUN_LABELS: { status: RunStatus; label: string }[] = [
