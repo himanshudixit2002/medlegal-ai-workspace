@@ -9,12 +9,14 @@ import {
   type ModelReply,
 } from "@/lib/ai/validator";
 
+const source = { quote: "fell from an extension ladder", document: 1, page: 1 };
 const valid: CaseExtraction = {
   specialty: "Orthopedics",
   urgency: "medium",
-  timeline: [{ event: "Fell from ladder", source_note: "DOI 03/04/2025", date: "2025-03-04" }],
-  key_findings: ["Partial-thickness rotator cuff tear"],
-  missing_records: ["Operative report"],
+  timeline: [{ event: "Fell from ladder", category: "injury", date: "2025-03-04", end_date: null, ...source }],
+  key_findings: [{ finding: "Partial-thickness rotator cuff tear", stance: "supports", ...source }],
+  contradictions: [{ issue: "Prior injury", first: { says: "None", ...source }, second: { says: "2021", ...source } }],
+  missing_records: [{ record: "Operative report", why_it_matters: "Shows what was repaired", ...source }],
   draft_summary: "The claimant reported a right shoulder injury.",
   confidence_score: 0.9,
 };
@@ -55,6 +57,9 @@ describe("valid output", () => {
     ["an unknown urgency", { ...valid, urgency: "critical" }],
     ["an extra field", { ...valid, diagnosis: "n/a" }],
     ["a confidence score above 1", { ...valid, confidence_score: 1.2 }],
+    ["a date that doesn't exist", { ...valid, timeline: [{ ...valid.timeline[0], date: "2025-02-31" }] }],
+    ["a date in the wrong format", { ...valid, timeline: [{ ...valid.timeline[0], date: "03/04/2025" }] }],
+    ["an item without a source", { ...valid, key_findings: [{ finding: "Tear", stance: "supports" }] }],
   ])("rejects %s", (_name, output) => {
     expect(validateReply(reply(output)).ok).toBe(false);
   });
