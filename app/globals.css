@@ -16,6 +16,12 @@
 @layer base {
   html {
     color-scheme: light;
+    /* Keeps anything scrolled into view clear of the sticky header. */
+    scroll-padding: 6rem 0;
+  }
+  :root {
+    /* Height of the phone tab bar, so sticky controls can sit above it. */
+    --tab-bar: 0px;
   }
   body {
     @apply bg-page text-ink antialiased;
@@ -36,6 +42,9 @@
   .btn-primary {
     @apply bg-petrol text-white enabled:hover:bg-petrol-dark;
   }
+  .btn-link-primary {
+    @apply bg-petrol text-white hover:bg-petrol-dark;
+  }
   .btn-secondary {
     @apply border border-line bg-white text-ink enabled:hover:border-petrol;
   }
@@ -47,5 +56,25 @@
   }
   .link {
     @apply font-semibold text-petrol underline decoration-petrol/30 underline-offset-4 hover:decoration-petrol;
+  }
+  .icon-btn {
+    @apply inline-flex size-9 items-center justify-center rounded-md text-muted hover:bg-page hover:text-ink disabled:pointer-events-none disabled:opacity-30;
+  }
+  .chip {
+    @apply rounded-full border border-line bg-white px-3.5 py-1.5 text-sm hover:border-petrol aria-pressed:border-petrol aria-pressed:bg-petrol/10 aria-pressed:font-semibold;
+  }
+  .tab {
+    @apply block border-b-2 border-transparent py-2.5 text-sm font-semibold whitespace-nowrap text-muted hover:text-ink aria-[current=page]:border-petrol aria-[current=page]:text-ink aria-selected:border-petrol aria-selected:text-ink;
+  }
+  .card {
+    @apply rounded-lg border border-line bg-white;
+  }
+
+  /* A side drawer on desktop and a bottom sheet on phones. */
+  .source-dialog {
+    @apply fixed inset-x-0 top-auto bottom-0 m-0 h-[80dvh] max-h-none w-full max-w-none rounded-t-xl bg-white text-ink sm:inset-y-0 sm:right-0 sm:left-auto sm:h-dvh sm:w-[34rem] sm:rounded-none;
+  }
+  .source-dialog::backdrop {
+    @apply bg-ink/40;
   }
 }

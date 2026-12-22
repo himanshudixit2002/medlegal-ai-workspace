@@ -1,11 +1,19 @@
 import type { RunStatus } from "@/lib/ai/validator";
-import type { CaseStatus, Urgency } from "@/lib/types";
+import type { CaseStatus, ClaimStatus, Urgency } from "@/lib/types";
+import { Icon, type IconName } from "./icons";
 
-const CASE_STATUS: Record<CaseStatus, [label: string, className: string]> = {
-  pending: ["Pending", "bg-slate-200 text-slate-800"],
-  ai_drafted: ["AI drafted", "bg-sky-100 text-sky-900"],
-  needs_human_review: ["Needs human review", "bg-amber-100 text-amber-950"],
-  approved: ["Approved", "bg-emerald-100 text-emerald-900"],
+export const CASE_STATUS_LABELS: Record<CaseStatus, string> = {
+  pending: "Pending",
+  ai_drafted: "AI drafted",
+  needs_human_review: "Needs human review",
+  approved: "Approved",
+};
+
+const CASE_STATUS_STYLES: Record<CaseStatus, string> = {
+  pending: "bg-slate-200 text-slate-800",
+  ai_drafted: "bg-sky-100 text-sky-900",
+  needs_human_review: "bg-amber-100 text-amber-950",
+  approved: "bg-emerald-100 text-emerald-900",
 };
 
 const RUN_STATUS: Record<RunStatus, [label: string, className: string]> = {
@@ -21,7 +29,14 @@ const URGENCY: Record<Urgency, [label: string, className: string]> = {
   high: ["High", "bg-red-600"],
 };
 
-function Badge({ value: [label, className] }: { value: [string, string] }) {
+export const CLAIM_STATUS: Record<ClaimStatus, { label: string; icon: IconName; className: string }> = {
+  unreviewed: { label: "To check", icon: "circle", className: "text-slate-500" },
+  verified: { label: "Verified", icon: "check", className: "text-emerald-700" },
+  corrected: { label: "Corrected", icon: "pencil", className: "text-amber-700" },
+  rejected: { label: "Rejected", icon: "cross", className: "text-red-700" },
+};
+
+function Badge({ label, className }: { label: string; className: string }) {
   return (
     <span className={`inline-block rounded px-2 py-0.5 text-xs font-semibold whitespace-nowrap ${className}`}>
       {label}
@@ -29,8 +44,14 @@ function Badge({ value: [label, className] }: { value: [string, string] }) {
   );
 }
 
-export const CaseStatusBadge = ({ status }: { status: CaseStatus }) => <Badge value={CASE_STATUS[status]} />;
-export const RunStatusBadge = ({ status }: { status: RunStatus }) => <Badge value={RUN_STATUS[status]} />;
+export const CaseStatusBadge = ({ status }: { status: CaseStatus }) => (
+  <Badge label={CASE_STATUS_LABELS[status]} className={CASE_STATUS_STYLES[status]} />
+);
+
+export function RunStatusBadge({ status }: { status: RunStatus }) {
+  const [label, className] = RUN_STATUS[status];
+  return <Badge label={label} className={className} />;
+}
 
 export function UrgencyLabel({ urgency }: { urgency: Urgency }) {
   const [label, className] = URGENCY[urgency];
@@ -42,9 +63,19 @@ export function UrgencyLabel({ urgency }: { urgency: Urgency }) {
   );
 }
 
+export function ClaimStatusLabel({ status }: { status: ClaimStatus }) {
+  const { label, icon, className } = CLAIM_STATUS[status];
+  return (
+    <span className={`inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap ${className}`}>
+      <Icon name={icon} className="size-4" />
+      {label}
+    </span>
+  );
+}
+
 export function SafetyBadge() {
   return (
-    <span className="inline-block rounded border border-petrol/25 bg-petrol/5 px-2 py-0.5 text-xs font-medium text-petrol">
+    <span className="inline-block rounded border border-petrol/25 bg-petrol/5 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-petrol">
       HIPAA-Safe Demo • 100% Synthetic Data Only
     </span>
   );
