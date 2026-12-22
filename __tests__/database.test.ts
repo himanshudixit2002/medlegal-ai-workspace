@@ -77,7 +77,8 @@ describe("accounts", () => {
     await expect(asStaff("update profiles set role = 'reviewer'")).rejects.toThrow(/permission denied/);
   });
 
-  it.each(["profiles", "cases", "ai_runs", "documents", "document_pages", "claims", "comments", "activity", "questions", "ai_calls", "case_overview"])(
+  it.each(["profiles", "cases", "ai_runs", "documents", "document_pages", "claims", "comments", "activity", "questions", "ai_calls", "case_overview",
+    "playbooks", "tasks", "record_requests", "drafts", "draft_versions", "shares", "notifications"])(
     "hides %s from signed-out visitors",
     async (table) => {
       await expect(asAnon(`select * from ${table}`)).rejects.toThrow(/permission denied/);
@@ -254,6 +255,129 @@ describe("questions and insights", () => {
     const { rows } = await asStaff<{ i: Row }>("select workspace_insights() as i");
     expect(rows[0]!.i).toMatchObject({ claims_total: expect.any(Number), avg_confidence: expect.any(Number) });
     await expect(asAnon("select workspace_insights()")).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("documents", () => {
+  const update = (id: unknown, pages: number[], run = asStaff) =>
+    run("select update_document($1, 'Renamed', 'imaging', '2025-03-04', 'Dr. A', $2)", [id, pages]);
+
+  it("lets staff leave pages out, and marks the case as changed", async () => {
+    const id = await createCase();
+    const doc = (await db.query<Row>("select id from documents where case_id = $1", [id])).rows[0]!;
+    await expect(update(doc.id, [2], asReviewer)).rejects.toThrow(/Only staff/);
+    await update(doc.id, [2, 2, 99]);
+    expect((await db.query<Row>("select excluded_pages, kind, provider from documents where id = $1", [doc.id])).rows[0]).toEqual({
+      excluded_pages: [2], kind: "imaging", provider: "Dr. A",
+    });
+    expect(await getCase(id)).toMatchObject({ revision: 2 });
+    await update(doc.id, [2]);
+    expect(await getCase(id)).toMatchObject({ revision: 2 });
+    await expect(update(doc.id, [1, 2])).rejects.toThrow(/At least one page/);
+  });
+
+  it("finds words across cases, whatever their ending", async () => {
+    const { rows } = await asReviewer<{ excerpt: string }>("select * from search_records('shoulders pain')");
+    expect(rows[0]!.excerpt).toContain("[[Shoulder]]");
+    await expect(asAnon("select * from search_records('pain')")).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("claims added by a reviewer", () => {
+  it("must quote the page, and are kept apart from Claude's", async () => {
+    const id = await createCase();
+    const doc = (await db.query<Row>("select id from documents where case_id = $1", [id])).rows[0]!;
+    const add = (quote: string, run = asReviewer) =>
+      run("select add_claim($1, 'finding', 'Missed fact', null, '{}', $2, 1, $3)", [id, doc.id, quote]);
+    await expect(add("Shoulder pain")).rejects.toThrow(/Run the analysis/);
+    await analyze(id);
+    await expect(add("Shoulder pain", asStaff)).rejects.toThrow(/Only reviewer/);
+    await expect(add("Knee pain")).rejects.toThrow(/Select the supporting text/);
+    await add("Shoulder pain");
+    expect((await getClaims(id)).at(-1)).toMatchObject({ origin: "reviewer", added_by: reviewer, status: "verified", grounded: true });
+  });
+
+  it("lets a correction change a bill's amount, and undo restores it", async () => {
+    const id = await createCase();
+    await analyze(id, { claims: [claim({ kind: "bill", data: { billed: 100 } })] });
+    const [bill] = await getClaims(id);
+    const set = (sql: string) => asReviewer(`update claims set ${sql} where id = $1`, [bill!.id]);
+    await set(`status = 'corrected', data = '{"billed": 120}'`);
+    expect((await getClaims(id))[0]!.data).toEqual({ billed: 120 });
+    await set(`status = 'unreviewed'`);
+    expect((await getClaims(id))[0]!.data).toEqual({ billed: 100 });
+  });
+});
+
+describe("tasks and notifications", () => {
+  it("tells people about work given to them, not their own actions", async () => {
+    const id = await createCase();
+    await asStaff("insert into tasks (case_id, title, assignee_id) values ($1, 'Call clinic', $2)", [id, reviewer]);
+    await asStaff("insert into tasks (case_id, title, assignee_id) values ($1, 'Mine', $2)", [id, staff]);
+    await asStaff("insert into comments (case_id, body, mentions) values ($1, 'See this', $2)", [id, [reviewer]]);
+    const mine = await asReviewer<Row>("select kind from notifications where case_id = $1 order by id", [id]);
+    expect(mine.rows.map((row) => row.kind)).toEqual(["task_assigned", "mentioned"]);
+    expect((await asStaff("select 1 from notifications where case_id = $1", [id])).count).toBe(0);
+    expect((await asStaff("update notifications set read_at = now() where case_id = $1", [id])).count).toBe(0);
+  });
+
+  it("records who finished a task and suggests each one once", async () => {
+    const id = await createCase();
+    const add = () => asStaff<{ id: string }>("insert into tasks (case_id, title, source_key) values ($1, 'Gap', 'gap:1') returning id", [id]);
+    const { rows } = await add();
+    await expect(add()).rejects.toThrow(/unique/);
+    await asReviewer("update tasks set status = 'done' where id = $1", [rows[0]!.id]);
+    expect((await db.query<Row>("select completed_by from tasks where id = $1", [rows[0]!.id])).rows[0]!.completed_by).toBe(reviewer);
+    await expect(asStaff("update tasks set completed_by = null")).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("record requests and drafts", () => {
+  it("sets a follow-up date when a request is sent", async () => {
+    const id = await createCase();
+    const insert = "insert into record_requests (case_id, record_name, letter) values ($1, 'MRI', 'Dear clinic') returning id";
+    await expect(asReviewer(insert, [id])).rejects.toThrow(/row-level security/);
+    await asStaff(insert, [id]);
+    await asStaff("update record_requests set status = 'sent' where case_id = $1", [id]);
+    const { rows } = await db.query<Row>("select follow_up_on - sent_on as days from record_requests where case_id = $1", [id]);
+    expect(rows[0]!.days).toBe(14);
+  });
+
+  it("keeps every version of a draft", async () => {
+    const id = await createCase();
+    await expect(asStaff("insert into drafts (case_id, kind, title, body) values ($1, 'case_memo', 'Memo', 'One')", [id])).rejects.toThrow(/permission denied/);
+    await asServer("insert into drafts (case_id, kind, title, body, created_by) values ($1, 'case_memo', 'Memo', 'One', $2)", [id, staff]);
+    await asReviewer("update drafts set body = 'Two' where case_id = $1", [id]);
+    await asReviewer("update drafts set title = 'Renamed' where case_id = $1", [id]);
+    expect((await db.query<Row>("select version, body, updated_by from drafts where case_id = $1", [id])).rows).toEqual([{ version: 2, body: "Two", updated_by: reviewer }]);
+    expect((await db.query<Row>("select version, body, saved_by from draft_versions")).rows).toEqual([{ version: 1, body: "One", saved_by: staff }]);
+  });
+});
+
+describe("share links", () => {
+  it("work only for approved cases, until revoked, expired, or reopened", async () => {
+    const id = await createCase();
+    await analyze(id, { claims: [] });
+    const share = (hash: string) => asStaff<{ s: string }>("select create_share($1, $2, 7) as s", [id, hash]);
+    const open = async (hash: string) => (await asServer<{ c: string | null }>("select open_share($1) as c", [hash])).rows[0]!.c;
+    await expect(share("h1")).rejects.toThrow(/Only approved/);
+    await asReviewer("update cases set status = 'approved' where id = $1", [id]);
+    const { rows } = await share("h1");
+    await share("h2");
+    await share("h3");
+    expect(await open("h1")).toBe(id);
+    expect(await open("wrong")).toBeNull();
+    await asStaff("select revoke_share($1)", [rows[0]!.s]);
+    expect(await open("h1")).toBeNull();
+    await db.query("update shares set expires_at = now() where token_hash = 'h2'");
+    expect(await open("h2")).toBeNull();
+    await asReviewer("update cases set status = 'ai_drafted' where id = $1", [id]);
+    expect(await open("h3")).toBeNull();
+  });
+
+  it("never exposes token hashes or lets users open links directly", async () => {
+    await expect(asStaff("select token_hash from shares")).rejects.toThrow(/permission denied/);
+    await expect(asStaff("select open_share('h1')")).rejects.toThrow(/permission denied/);
   });
 });
 
