@@ -8,7 +8,7 @@ const PUBLIC_PAGES = new Set(["/", "/login", "/demo"]);
 export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl;
   // API routes return their own 401s.
-  const isPublic = PUBLIC_PAGES.has(pathname) || pathname.startsWith("/api/");
+  const isPublic = PUBLIC_PAGES.has(pathname) || pathname.startsWith("/share/") || pathname.startsWith("/api/");
 
   const redirectToLogin = (from?: NextResponse) => {
     const redirect = NextResponse.redirect(new URL("/login", request.url));

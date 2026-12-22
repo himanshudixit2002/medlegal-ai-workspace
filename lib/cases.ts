@@ -10,6 +10,13 @@ import type { AiRunRow, CaseDocument, CaseOverview, CaseRow, Claim, Person, Play
 
 export const CASE_LIST_LIMIT = 200;
 
+export const CASE_COLUMNS =
+  "id, case_code, claimant_alias, contact_email, specialty, urgency, structured_output, summary, status, assigned_reviewer, current_run_id, due_date, revision, documents_updated_at, approved_at, approved_by, crm_sent_at, created_by, incident_date, playbook_id, created_at";
+export const CLAIM_COLUMNS =
+  "id, kind, position, text, date_text, end_date_text, data, sources, grounded, original, origin, status, note, reviewed_by, reviewed_at";
+export const DOCUMENT_COLUMNS =
+  "id, title, kind, document_date, provider, excluded_pages, origin, fingerprint, created_at, document_pages(page_number, content)";
+
 function unwrap<T>(result: { data: T; error: { message: string } | null }, what: string): NonNullable<T> {
   if (result.error || !result.data) throw new Error(`Could not load ${what}: ${result.error?.message ?? "no data"}`);
   return result.data;
@@ -20,9 +27,7 @@ const findCase = cache(async (id: string): Promise<CaseRow | null> => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("cases")
-    .select(
-      "id, case_code, claimant_alias, contact_email, specialty, urgency, structured_output, summary, status, assigned_reviewer, current_run_id, due_date, revision, documents_updated_at, approved_at, approved_by, crm_sent_at, created_by, incident_date, playbook_id, created_at",
-    )
+    .select(CASE_COLUMNS)
     .eq("id", id)
     .maybeSingle<CaseRow>();
   if (error) throw new Error(`Could not load case: ${error.message}`);
@@ -41,22 +46,25 @@ export async function requireCase(id: string): Promise<CaseRow> {
   return kase;
 }
 
+export type DocumentRow = Omit<CaseDocument, "pages"> & { document_pages: { page_number: number; content: string }[] };
+
+export const toDocument = ({ document_pages, ...document }: DocumentRow): CaseDocument => ({
+  ...document,
+  pages: document_pages.sort((a, b) => a.page_number - b.page_number).map((page) => page.content),
+});
+
 export const getDocuments = cache(async (caseId: string): Promise<CaseDocument[]> => {
-  type Row = Omit<CaseDocument, "pages"> & { document_pages: { page_number: number; content: string }[] };
   const supabase = await createClient();
   const rows = unwrap(
     await supabase
       .from("documents")
-      .select("id, title, kind, document_date, provider, excluded_pages, origin, fingerprint, created_at, document_pages(page_number, content)")
+      .select(DOCUMENT_COLUMNS)
       .eq("case_id", caseId)
       .order("position")
-      .overrideTypes<Row[], { merge: false }>(),
+      .overrideTypes<DocumentRow[], { merge: false }>(),
     "documents",
   );
-  return rows.map(({ document_pages, ...document }) => ({
-    ...document,
-    pages: document_pages.sort((a, b) => a.page_number - b.page_number).map((page) => page.content),
-  }));
+  return rows.map(toDocument);
 });
 
 /** The claims from the case's current AI run, or an empty list before the first one. */
@@ -73,9 +81,6 @@ export const getClaims = cache(async (runId: string | null): Promise<Claim[]> =>
     "claims",
   );
 });
-
-export const CLAIM_COLUMNS =
-  "id, kind, position, text, date_text, end_date_text, data, sources, grounded, original, origin, status, note, reviewed_by, reviewed_at";
 
 export const getRuns = cache(async (caseId: string): Promise<AiRunRow[]> => {
   const supabase = await createClient();
