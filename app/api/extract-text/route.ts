@@ -1,7 +1,8 @@
 import { extractText, getDocumentProxy } from "unpdf";
 import { HttpError, route } from "@/lib/api";
 import { requireRole } from "@/lib/auth";
-import { MAX_CASE_CHARS, MAX_PAGES, MAX_UPLOAD_BYTES } from "@/lib/limits";
+import { MAX_CASE_CHARS, MAX_PAGES } from "@/lib/limits";
+import { readUpload } from "@/lib/uploads";
 
 /** Blank pages are kept so that page numbers match the original file. */
 async function readPdf(bytes: Uint8Array): Promise<string[]> {
@@ -25,21 +26,15 @@ function readTxt(bytes: Uint8Array): string[] {
 
 export const POST = route(async (request) => {
   await requireRole("staff");
+  const { bytes, type } = await readUpload(request);
+  if (!type) throw new HttpError(415, "Only .txt, .pdf, .png, .jpg, and .webp files are supported.");
+  if (type.startsWith("image/")) throw new HttpError(422, "This is an image, so Claude has to read it.", "needs_transcription");
 
-  const file = (await request.formData().catch(() => null))?.get("file");
-  if (!(file instanceof File)) throw new HttpError(400, "Choose a file to upload.");
-  if (file.size > MAX_UPLOAD_BYTES) throw new HttpError(413, "Files must be 4 MB or smaller.");
-
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const isPdf = new TextDecoder("latin1").decode(bytes.subarray(0, 5)) === "%PDF-";
-  if (!isPdf && !file.name.toLowerCase().endsWith(".txt")) {
-    throw new HttpError(415, "Only .txt and .pdf files are supported.");
-  }
-
-  const pages = (isPdf ? await readPdf(bytes) : readTxt(bytes)).map((page) => page.replaceAll("\0", "").trim());
+  const pages = (type === "application/pdf" ? await readPdf(bytes) : readTxt(bytes)).map((page) => page.replaceAll("\0", "").trim());
   const characters = pages.reduce((total, page) => total + page.length, 0);
   if (characters === 0) {
-    throw new HttpError(422, isPdf ? "No text found. Scanned PDFs need OCR first." : "This file is empty.");
+    if (type === "text/plain") throw new HttpError(422, "This file is empty.");
+    throw new HttpError(422, "This PDF is a scan with no text, so Claude has to read it.", "needs_transcription");
   }
   if (characters > MAX_CASE_CHARS || pages.length > MAX_PAGES) {
     throw new HttpError(

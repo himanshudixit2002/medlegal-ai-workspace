@@ -9,6 +9,7 @@ const NewCaseSchema = z.object({
   contact_email: z.email().max(254),
   assigned_reviewer: z.uuid().nullable(),
   due_date: z.iso.date().nullable(),
+  playbook_id: z.uuid().nullable().default(null),
   documents: DocumentsSchema,
 });
 
@@ -23,6 +24,7 @@ export const POST = route(async (request) => {
     p_assigned_reviewer: input.assigned_reviewer,
     p_due_date: input.due_date,
     p_documents: input.documents,
+    p_playbook_id: input.playbook_id,
   });
   if (error) throwDatabaseError(error);
   return Response.json({ id: data }, { status: 201 });
