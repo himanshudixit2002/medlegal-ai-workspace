@@ -16,6 +16,10 @@ export function checkLocally(claim: Claim, check: ClaimCheck): { ok: true; data:
       text: corrected ? (check.text ?? claim.text) : claim.original.text,
       date_text: corrected ? (check.date_text ?? null) : claim.original.date_text,
       end_date_text: corrected ? (check.end_date_text ?? null) : claim.original.end_date_text,
+      data:
+        corrected && check.billed !== undefined
+          ? { ...claim.data, billed: check.billed, paid: check.paid }
+          : (claim.original.data ?? claim.data),
       status: check.status,
       note: cleared ? null : note,
       reviewed_by: cleared ? null : "you",

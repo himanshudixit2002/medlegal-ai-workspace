@@ -3,7 +3,7 @@ import { SafetyBadge } from "./badges";
 
 export function PublicHeader() {
   return (
-    <header className="border-b border-line bg-white">
+    <header className="border-b border-line bg-surface">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1.5 px-4 py-3 sm:px-6">
         <Link href="/" className="font-bold text-petrol">
           MedLegal AI

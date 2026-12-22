@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
-@theme {
+@theme static {
   --color-page: #edf1f4;
+  --color-surface: #ffffff;
   --color-ink: #14253a;
   /* Text on the yellow marker, which stays yellow in dark mode. */
   --color-ink-fixed: #14253a;
@@ -10,6 +11,10 @@
   --color-petrol: #0e5560;
   --color-petrol-dark: #09414a;
   --color-marker: #ffe45c;
+  /* Checked as a set for color blindness and contrast, in this order. */
+  --color-chart-1: #0083a0;
+  --color-chart-2: #c98500;
+  --color-chart-3: #b3362b;
 
   --font-sans: var(--font-public-sans), system-ui, sans-serif;
   --font-record: var(--font-courier-prime), "Courier New", monospace;
@@ -48,10 +53,10 @@
     @apply bg-petrol text-white hover:bg-petrol-dark;
   }
   .btn-secondary {
-    @apply border border-line bg-white text-ink enabled:hover:border-petrol;
+    @apply border border-line bg-surface text-ink enabled:hover:border-petrol;
   }
   .field {
-    @apply block w-full rounded-md border border-line bg-white px-3 py-2 text-sm placeholder:text-muted;
+    @apply block w-full rounded-md border border-line bg-surface px-3 py-2 text-sm placeholder:text-muted;
   }
   .label {
     @apply mb-1.5 block text-sm font-semibold;
@@ -63,18 +68,18 @@
     @apply inline-flex size-9 items-center justify-center rounded-md text-muted hover:bg-page hover:text-ink disabled:pointer-events-none disabled:opacity-30;
   }
   .chip {
-    @apply rounded-full border border-line bg-white px-3.5 py-1.5 text-sm hover:border-petrol aria-pressed:border-petrol aria-pressed:bg-petrol/10 aria-pressed:font-semibold;
+    @apply rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm hover:border-petrol aria-pressed:border-petrol aria-pressed:bg-petrol/10 aria-pressed:font-semibold;
   }
   .tab {
     @apply block border-b-2 border-transparent py-2.5 text-sm font-semibold whitespace-nowrap text-muted hover:text-ink aria-[current=page]:border-petrol aria-[current=page]:text-ink aria-selected:border-petrol aria-selected:text-ink;
   }
   .card {
-    @apply rounded-lg border border-line bg-white;
+    @apply rounded-lg border border-line bg-surface;
   }
 
   /* A side drawer on desktop and a bottom sheet on phones. */
   .source-dialog {
-    @apply fixed inset-x-0 top-auto bottom-0 m-0 h-[80dvh] max-h-none w-full max-w-none rounded-t-xl bg-white text-ink sm:inset-y-0 sm:right-0 sm:left-auto sm:h-dvh sm:w-[34rem] sm:rounded-none;
+    @apply fixed inset-x-0 top-auto bottom-0 m-0 h-[80dvh] max-h-none w-full max-w-none rounded-t-xl bg-surface text-ink sm:inset-y-0 sm:right-0 sm:left-auto sm:h-dvh sm:w-[34rem] sm:rounded-none;
   }
   .source-dialog::backdrop {
     @apply bg-ink/40;

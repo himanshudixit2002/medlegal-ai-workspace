@@ -10,5 +10,5 @@ export default async function TimelinePage({ params }: PageProps<"/cases/[id]/ti
   const profile = await requireProfile();
   const kase = await getCase((await params).id);
   if (!kase.structured_output) return <EmptyOutput role={profile.role} />;
-  return <TimelineView claims={await getClaims(kase.current_run_id)} />;
+  return <TimelineView claims={await getClaims(kase.current_run_id)} incidentDate={kase.incident_date} />;
 }

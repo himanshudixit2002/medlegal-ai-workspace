@@ -38,7 +38,7 @@ export function TabBar() {
       aria-label="Main"
       data-tab-bar
       data-no-print
-      className="fixed inset-x-0 bottom-0 z-10 grid h-(--tab-bar) grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-10 grid h-(--tab-bar) grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       {LINKS.map(({ href, label, icon }) => (
         <Link

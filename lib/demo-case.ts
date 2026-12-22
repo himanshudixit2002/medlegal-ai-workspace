@@ -84,6 +84,8 @@ export const DEMO_DOCUMENTS: CaseDocument[] = ORTHO_SAMPLE.documents.map((docume
   created_at: "2025-07-28T00:00:00Z",
 }));
 
+export const DEMO_INCIDENT_DATE = EXTRACTION.incident_date;
+
 export const DEMO_SUMMARY = EXTRACTION.draft_summary;
 
 export const DEMO_CLAIMS: Claim[] = buildClaims(EXTRACTION, DEMO_DOCUMENTS).map((claim, index) => ({

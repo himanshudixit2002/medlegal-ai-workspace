@@ -28,7 +28,7 @@ export default async function AuditLogsPage() {
         {data.length === PAGE_SIZE && ` Showing the ${PAGE_SIZE} most recent.`}
       </p>
       {data.length === 0 ? (
-        <div className="rounded-lg border border-line bg-white px-6 py-12">
+        <div className="rounded-lg border border-line bg-surface px-6 py-12">
           <p className="font-semibold">No runs yet</p>
           <p className="mt-1 text-sm text-muted">Runs appear here after staff analyze a case.</p>
         </div>

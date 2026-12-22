@@ -57,7 +57,7 @@ export default function LandingPage() {
           <HeroCheck />
         </section>
 
-        <section className="border-y border-line bg-white">
+        <section className="border-y border-line bg-surface">
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
             <h2 className="text-2xl font-bold">How a case gets approved</h2>
             <ol className="mt-8 grid gap-8 md:grid-cols-3">
@@ -82,7 +82,7 @@ export default function LandingPage() {
           <LandingTimeline />
         </section>
 
-        <section className="border-t border-line bg-white">
+        <section className="border-t border-line bg-surface">
           <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1fr_1.6fr]">
             <div>
               <h2 className="text-2xl font-bold text-balance">What happens when the AI gets it wrong</h2>

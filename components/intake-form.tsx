@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { request } from "@/lib/request";
@@ -106,7 +107,12 @@ export function IntakeForm({ reviewers, playbooks }: { reviewers: Person[]; play
               </option>
             ))}
           </select>
-          <span className="mt-1 block font-normal text-muted">Tells Claude what to focus on for this kind of case.</span>
+          <span className="mt-1 block font-normal text-muted">
+            Tells Claude what to focus on for this kind of case.{" "}
+            <Link href="/playbooks" className="link">
+              Edit playbooks
+            </Link>
+          </span>
         </label>
       </div>
 

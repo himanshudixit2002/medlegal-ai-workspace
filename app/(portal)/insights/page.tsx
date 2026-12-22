@@ -60,7 +60,7 @@ export default async function InsightsPage() {
           ["Unfound quotes that were wrong", percent(insights.ungrounded_caught, insights.ungrounded_checked), "Corrected or rejected on review"],
           ["Median time to approval", duration(insights.median_hours_to_approval), "From creating the case"],
         ].map(([label, value, hint]) => (
-          <div key={label} className="flex flex-col bg-white p-5">
+          <div key={label} className="flex flex-col bg-surface p-5">
             <dt className="text-sm text-muted">{label}</dt>
             <dd className="mt-1 text-2xl font-bold">{value}</dd>
             <dd className="mt-1 text-sm text-muted">{hint}</dd>

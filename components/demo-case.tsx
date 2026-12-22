@@ -2,18 +2,20 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { DEMO_CLAIMS, DEMO_DOCUMENTS, DEMO_QUESTIONS, DEMO_SUMMARY } from "@/lib/demo-case";
+import { DEMO_CLAIMS, DEMO_DOCUMENTS, DEMO_INCIDENT_DATE, DEMO_QUESTIONS, DEMO_SUMMARY } from "@/lib/demo-case";
 import { checkLocally } from "@/lib/local-check";
 import type { Claim } from "@/lib/types";
 import { Answer } from "./ask-panel";
+import { BillsView } from "./bills-view";
 import { CaseBrief } from "./case-brief";
 import { SummaryWarning } from "./case-review";
+import { MedicalView } from "./medical-view";
 import { Notice } from "./notice";
 import { ReviewWorkspace } from "./review-workspace";
 import { SourceProvider } from "./source";
 import { TimelineView } from "./timeline-view";
 
-const TABS = ["Review", "Overview", "Timeline", "Ask"] as const;
+const TABS = ["Review", "Overview", "Timeline", "Medical", "Bills", "Ask"] as const;
 type Tab = (typeof TABS)[number];
 
 /** The real case screens running on fixed data, with nothing saved or sent. */
@@ -65,7 +67,9 @@ export function DemoCase() {
               <CaseBrief claims={claims} />
             </div>
           )}
-          {tab === "Timeline" && <TimelineView claims={claims} />}
+          {tab === "Timeline" && <TimelineView claims={claims} incidentDate={DEMO_INCIDENT_DATE} />}
+          {tab === "Medical" && <MedicalView claims={claims} />}
+          {tab === "Bills" && <BillsView claims={claims} caseCode="SAMPLE" />}
           {tab === "Ask" && <DemoQuestions />}
         </div>
       </div>

@@ -9,7 +9,7 @@ export default async function PortalLayout({ children }: { children: React.React
 
   return (
     <>
-      <header className="sticky top-0 z-10 border-b border-line bg-white" data-no-print>
+      <header className="sticky top-0 z-10 border-b border-line bg-surface" data-no-print>
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-1.5 px-4 py-2.5 sm:px-6">
           <Link href="/home" className="font-bold text-petrol">
             MedLegal AI
